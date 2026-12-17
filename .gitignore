@@ -32,3 +32,9 @@ exascale_outputs.*
 exadb_private_key.pem
 exadb_public_key.pub
 exascale_outputs.yaml
+
+# Ignore OAuth client secret JSON files in oracle-mcp-common
+oracle-mcp-common/scripts/secrets/*
+!oracle-mcp-common/scripts/secrets/README.md
+oracle-mcp-common/scripts/client_secret*.json
+oracle-mcp-common/client_secret*.json

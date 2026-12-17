@@ -16,40 +16,44 @@
 #   2. Toolbox Application Identity:  google-auth_token: <ID_TOKEN> (aud = client_id)
 #
 # Usage:
-#   ./test_mcp_server.sh [options]
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh [--system {ebs|peoplesoft|jde}] [options]
 #
 # Examples:
-#   # 1. Run all checks against the default EBS service (mcp-ebs-1p-skills):
-#   ./test_mcp_server.sh
+#   # 1. Run all checks against a system's MCP Toolbox service:
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system ebs
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system peoplesoft --list-only
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system jde --list-only
 #
-#   # 2. Only list all tools (all 24 tools) with schemas and auth requirements:
-#   ./test_mcp_server.sh --list-only
+#   # 2. Only list all tools with schemas and auth requirements:
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system ebs --list-only
 #
 #   # 3. Inspect detailed schema and parameters for a specific tool:
-#   ./test_mcp_server.sh --detail ebs_list_operating_units
-#   ./test_mcp_server.sh --detail ebs_describe_table
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system ebs --detail ebs_list_operating_units
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system ebs --detail ebs_describe_table
 #
 #   # 4. Invoke a specific tool with arguments:
-#   ./test_mcp_server.sh --tool ebs_list_operating_units --args '{"name_pattern": "%Vision%"}'
-#   ./test_mcp_server.sh --tool ebs_describe_table --arg table_name=HR_OPERATING_UNITS
-#   ./test_mcp_server.sh --tool ebs_list_attachment_entities --arg keyword='%PO%'
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system ebs --tool ebs_list_operating_units --args '{"name_pattern": "%Vision%"}'
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system ebs --tool ebs_describe_table --arg table_name=HR_OPERATING_UNITS
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system ebs --tool ebs_list_attachment_entities --arg keyword='%PO%'
 #
-#   # 5. Test another service (e.g. PeopleSoft):
-#   ./test_mcp_server.sh --service-name mcp-toolbox-ps --list-only
+#   # 5. Test another service by service name directly:
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --service-name mcp-toolbox-ps --list-only
 #
 #   # 6. Explicitly supply credentials or tokens:
-#   ./test_mcp_server.sh --bearer-token <TOKEN> --user-token <TOKEN>
-#   ./test_mcp_server.sh --client-id <ID> --client-secret <SECRET>
-#   ./test_mcp_server.sh --service-account ebs-service-account@oracle-ebs-toolkit-demo.iam.gserviceaccount.com
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system ebs --bearer-token <TOKEN> --user-token <TOKEN>
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system ebs --client-id <ID> --client-secret <SECRET>
+#   ./oracle-mcp-common/scripts/test_mcp_server.sh --system ebs --service-account ebs-service-account@oracle-ebs-toolkit-demo.iam.gserviceaccount.com
 #
 # Options:
-#   --service-name NAME      Cloud Run service name (default: mcp-ebs-1p-skills or from .env)
+#   --system SYSTEM          Target system: ebs | peoplesoft (alias: ps) | jde
+#   --variant NAME           Optional variant (e.g. sec, agent) to select mcp-toolbox-<system>/.env.<variant>
+#   --service-name NAME      Cloud Run service name (default: from system .env or mcp-toolbox-<ebs|ps|jde>)
 #   --service-url URL        Direct service URL (auto-discovered from gcloud if not provided)
 #   --project ID             GCP Project ID (default: from .env or gcloud config)
 #   --region REGION          GCP Region (default: from .env or gcloud config)
 #   --client-id ID           Google OAuth Client ID (Toolbox google-auth audience)
 #   --client-secret SECRET   Google OAuth Client Secret (optional)
-#   --client-json FILE       Path to client secret JSON file (auto-searched in scripts/secrets/)
+#   --client-json FILE       Path to client secret JSON file (auto-searched in oracle-mcp-common/scripts/secrets/)
 #   --bearer-token TOKEN     Bearer token for Cloud Run transport (Authorization: Bearer)
 #   --user-token TOKEN       JWT ID token for Toolbox application auth (google-auth_token:)
 #   --service-account SA     Service account email to mint audience-matched user ID token
@@ -71,7 +75,8 @@ SCRIPT_VERSION="1.0.0"
 echo "test_mcp_server.sh v${SCRIPT_VERSION}" >&2
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+COMMON_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+REPO_ROOT="$(cd "${COMMON_ROOT}/.." && pwd)"
 
 # Colors (if terminal supports it)
 if [ -t 1 ]; then
@@ -84,6 +89,9 @@ fi
 # ------------------------------------------------------------------------------
 # Default Settings & CLI Parsing
 # ------------------------------------------------------------------------------
+SYSTEM=""
+SYSTEM_SHORT=""
+VARIANT=""
 SERVICE_NAME=""
 SERVICE_URL=""
 PROJECT=""
@@ -106,12 +114,14 @@ SKIP_INIT=false
 VERBOSE=false
 
 show_help() {
-    sed -n '2,69p' "${BASH_SOURCE[0]}"
+    sed -n '2,71p' "${BASH_SOURCE[0]}"
     exit 0
 }
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --system)          SYSTEM="$2"; shift 2 ;;
+        --variant)         VARIANT="$2"; shift 2 ;;
         --service-name)    SERVICE_NAME="$2"; shift 2 ;;
         --service-url)     SERVICE_URL="$2"; shift 2 ;;
         --project)         PROJECT="$2"; shift 2 ;;
@@ -144,15 +154,35 @@ done
 # ------------------------------------------------------------------------------
 # Environment & Configuration Resolution
 # ------------------------------------------------------------------------------
-ENV_FILE="${DEPLOY_ENV_FILE:-${REPO_ROOT}/.env}"
-if [ ! -f "${ENV_FILE}" ] && [ -f "${SCRIPT_DIR}/.env" ]; then
-    ENV_FILE="${SCRIPT_DIR}/.env"
+if [ -n "${SYSTEM}" ]; then
+    SYSTEM="$(printf '%s' "${SYSTEM}" | tr 'A-Z' 'a-z')"
+    case "${SYSTEM}" in
+        ebs)            SYSTEM_SHORT="ebs" ;;
+        peoplesoft|ps)  SYSTEM="peoplesoft"; SYSTEM_SHORT="ps" ;;
+        jde)            SYSTEM_SHORT="jde" ;;
+        *) echo "${RED}Error: Unknown --system '${SYSTEM}'. Valid: ebs, peoplesoft (ps), jde.${NC}" >&2; exit 1 ;;
+    esac
+fi
+VARIANT="$(printf '%s' "${VARIANT}" | tr 'A-Z' 'a-z')"
+
+ENV_FILE="${DEPLOY_ENV_FILE:-}"
+if [ -z "${ENV_FILE}" ] && [ -n "${SYSTEM}" ]; then
+    CAND_ENV="${REPO_ROOT}/oracle-${SYSTEM}-gemini-enterprise-mcp/MCPServers/mcp-toolbox-${SYSTEM}/.env${VARIANT:+.${VARIANT}}"
+    if [ -f "${CAND_ENV}" ]; then
+        ENV_FILE="${CAND_ENV}"
+    fi
+fi
+if [ -z "${ENV_FILE}" ]; then
+    ENV_FILE="${REPO_ROOT}/.env"
+    if [ ! -f "${ENV_FILE}" ] && [ -f "${SCRIPT_DIR}/.env" ]; then
+        ENV_FILE="${SCRIPT_DIR}/.env"
+    fi
 fi
 
 get_env_val() {
     local key="$1"
     [ -f "${ENV_FILE}" ] || return 0
-    grep -E "^[[:space:]]*${key}=" "${ENV_FILE}" | tail -1 | cut -d '=' -f2- | tr -d '"'\'' ' || true
+    grep -E "^[[:space:]]*${key}=" "${ENV_FILE}" | tail -1 | cut -d '=' -f2- | tr -d '"'\'' \r' || true
 }
 
 # 1. Resolve GCP Project & Region
@@ -178,10 +208,11 @@ fi
 
 # 2. Resolve Service Name
 if [ -z "${SERVICE_NAME}" ]; then
-    # Default priority: mcp-ebs-1p-skills > MCP_TOOLBOX_SERVICE_NAME > mcp-toolbox-ps
     ENV_SVC="$(get_env_val MCP_TOOLBOX_SERVICE_NAME)"
-    if [[ "${ENV_SVC}" == *"ebs"* ]]; then
+    if [ -n "${ENV_SVC}" ]; then
         SERVICE_NAME="${ENV_SVC}"
+    elif [ -n "${SYSTEM_SHORT}" ]; then
+        SERVICE_NAME="mcp-toolbox-${SYSTEM_SHORT}${VARIANT:+-${VARIANT}}"
     else
         SERVICE_NAME="mcp-ebs-1p-skills"
     fi
@@ -216,7 +247,7 @@ SERVICE_URL="${SERVICE_URL%/}"
 # 4. Resolve Client Secret JSON and Client ID
 find_matching_client_json() {
     local target; target="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
-    local search_dirs=("${SCRIPT_DIR}/secrets" "${SCRIPT_DIR}" "${REPO_ROOT}")
+    local search_dirs=("${SCRIPT_DIR}/secrets" "${SCRIPT_DIR}" "${COMMON_ROOT}" "${REPO_ROOT}")
     for d in "${search_dirs[@]}"; do
         [ -d "${d}" ] || continue
         for f in "${d}"/*client_secret*.json; do
