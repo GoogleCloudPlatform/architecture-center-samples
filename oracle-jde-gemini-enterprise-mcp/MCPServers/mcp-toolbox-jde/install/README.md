@@ -1,6 +1,6 @@
 # JD Edwards database objects for the MCP tools
 
-Objects a DBA creates in the JD Edwards database for the MCP Toolbox. The Toolbox's database user (`JDE_AI_RO` here, `JDE_AI` in the wrapper template) only has `CREATE SESSION` and `SELECT`, so anything that needs PL/SQL lives here. Both packages are owned by `JDE_AI` (the name `mcp-toolbox-jde/templates/plsql_wrapper.sql` calls), run with definer's rights, and each call is read-only. Written for Oracle Database 19c and tested on Oracle Database Free with stand-in tables; JD Edwards itself has not run them yet.
+Objects a DBA creates in the JD Edwards database for the MCP Toolbox. The Toolbox's database user (`JDE_AI_RO` here, `JDE_AI` in the wrapper template) only has `CREATE SESSION` and `SELECT`, so anything that needs PL/SQL lives here. Both packages are owned by `JDE_AI` (the name `mcp-toolbox-jde/templates/plsql_wrapper.sql` calls), run with definer's rights, and each call is read-only. Written for and tested on Oracle Database@Google Cloud (19c) with stand-in tables; JD Edwards itself has not run them yet.
 
 | Script | Purpose |
 | :--- | :--- |
@@ -70,7 +70,7 @@ Rollback: `xx_ai_staging_pkg_revoke.sql`, then `xx_ai_staging_pkg_uninstall.sql`
 
 **Already live without the package:** `jde_describe_staging_table`, `jde_list_staged_transactions` and `jde_get_batch_status` only read, and work on the live JDE database today.
 
-**Tested:** the package on the Oracle 23 stub against stand-in Z-file tables created from the real column layouts (`scripts/test_stub_jde_staging.py`: 22 checks, installed by a DBA into `JDE_AI` with the owner locked, including that the Toolbox user cannot reach the package before the grant script and after the revoke script, and all-or-nothing, own-user rule, refused flags, SQL-injection keys, JSON type checks, limits, and the Toolbox user having no direct table access). The three read tools were compiled and called through the Toolbox on the live JDE database. **Not tested on a real JDE:** the write path against the live Z-files (JDE_AI has no `INSERT` grants there) and, above all, what the batch processors require of a row (required fields per transaction type, batch control record F0011, the processor's own checks and its data selection). Stage a test batch in a development environment and run the processor in proof mode first.
+**Tested:** the package on Oracle Database@Google Cloud (19c) against stand-in Z-file tables created from the real column layouts (`scripts/test_stub_jde_staging.py`: 22 checks, installed by a DBA into `JDE_AI` with the owner locked, including that the Toolbox user cannot reach the package before the grant script and after the revoke script, and all-or-nothing, own-user rule, refused flags, SQL-injection keys, JSON type checks, limits, and the Toolbox user having no direct table access). The three read tools were compiled and called through the Toolbox on the live JDE database. **Not tested on a real JDE:** the write path against the live Z-files (JDE_AI has no `INSERT` grants there) and, above all, what the batch processors require of a row (required fields per transaction type, batch control record F0011, the processor's own checks and its data selection). Stage a test batch in a development environment and run the processor in proof mode first.
 
 ## Steps
 
@@ -98,7 +98,7 @@ Rollback: `xx_ai_staging_pkg_revoke.sql`, then `xx_ai_staging_pkg_uninstall.sql`
 Delete `mcp-toolbox-jde/sql/jde_get_media_object_text.*` and `jde_get_media_object_base64.*`, sync, deploy; then as `JDE_AI` run `xx_ai_attachment_pkg_uninstall.sql` and `xx_ai_security_pkg_uninstall.sql`.
 
 ## How it was tested
-On Oracle Database Free (26ai, Oracle Text) with stand-in `TESTDTA`/`SY920` tables, users `JDE_AI` (owner) and `JDE_AI_RO` (Toolbox), using the real scripts:
+On Oracle Database@Google Cloud (19c, Oracle Text) with stand-in `TESTDTA`/`SY920` tables, users `JDE_AI` (owner) and `JDE_AI_RO` (Toolbox), using the real scripts:
 - **Install:** `jde_ai_grants.sql` as `SYS`, then both packages as `JDE_AI`, twice.
 - **Attachments:** UTF-16 RTF, accented UTF-16 plain text, UTF-16 with a byte order mark, a PDF stored in the BLOB, a NULL BLOB, a 2-byte empty text and 5,500 characters of text (paged). Base64 round trips were byte-identical.
 - **Tools:** both `.sql` tool statements ran as `JDE_AI_RO` and paged correctly.
