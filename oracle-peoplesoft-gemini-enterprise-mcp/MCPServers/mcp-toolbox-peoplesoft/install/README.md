@@ -1,6 +1,6 @@
 # PeopleSoft database objects for the MCP tools
 
-Objects a DBA creates in the PeopleSoft database for the MCP Toolbox. The Toolbox's database user (`SYSADM_AI`) only has `CREATE SESSION` and `SELECT` grants, so anything that needs PL/SQL lives here. Both packages are owned by `SYSADM`, run with definer's rights, and each call is read-only. They were written for Oracle Database 19c and tested on Oracle Database Free (Oracle Text, stand-in `SYSADM` tables and a stand-in `PS_SECURITY_PKG1`); PeopleSoft itself has not run them yet.
+Objects a DBA creates in the PeopleSoft database for the MCP Toolbox. The Toolbox's database user (`SYSADM_AI`) only has `CREATE SESSION` and `SELECT` grants, so anything that needs PL/SQL lives here. Both packages are owned by `SYSADM`, run with definer's rights, and each call is read-only. They were written for and tested on Oracle Database@Google Cloud (19c) (Oracle Text, stand-in `SYSADM` tables and a stand-in `PS_SECURITY_PKG1`); PeopleSoft itself has not run them yet.
 
 | Script | Creates | Used by |
 | :--- | :--- | :--- |
@@ -51,7 +51,7 @@ The last file used is cached for the session so paging reads it once. It can rea
 1. `@xx_ai_staging_pkg.sql` as a DBA (needs `CREATE ANY PROCEDURE`) or as `SYSADM`; the script sets `CURRENT_SCHEMA = SYSADM` itself, so it always lands in `SYSADM`. `SYSADM` is the PeopleSoft owner and cannot be locked down the way `JDE_AI` can, so this package runs with `SYSADM`'s rights: it is small, only inserts into seven whitelisted tables, and only binds values, but that is the trade-off. A dedicated owner schema with `INSERT` on those seven tables would be tighter (the tools would then call that schema; not done).
 2. `@xx_ai_staging_pkg_grant.sql` (DBA) gives the Toolbox user `EXECUTE`; remove the `DISABLED:` lines in the four `.txt` files, run `python3 scripts/sync_sql_to_yaml.py` and `python3 scripts/build_and_validate.py --compile --compile-variants`, then call `ps_describe_staging_table` for each record and check that the voucher build setup (AP origin, build defaults) accepts staged data. The grant is separate on purpose: the Toolbox user can call any function it may execute through the `execute_sql` tool, so the grant is what makes writing to the staging tables reachable at all. `@xx_ai_staging_pkg_revoke.sql` takes it away; `@xx_ai_staging_pkg_uninstall.sql` removes the package.
 
-**Tested:** on the Oracle 23 stub with stand-in tables with invented columns (`scripts/test_stub_ps_staging.py`: success, a failing later table rolls back the earlier ones, unknown column and SQL-injection keys refused, JSON type checks, limits, the Toolbox user cannot write the tables). **Not tested on a PeopleSoft FSCM database**: nothing about the real record layouts, required columns, the build processes or the AP origin setup is verified.
+**Tested:** on Oracle Database@Google Cloud (19c) with stand-in tables with invented columns (`scripts/test_stub_ps_staging.py`: success, a failing later table rolls back the earlier ones, unknown column and SQL-injection keys refused, JSON type checks, limits, the Toolbox user cannot write the tables). **Not tested on a PeopleSoft FSCM database**: nothing about the real record layouts, required columns, the build processes or the AP origin setup is verified.
 
 ## Steps
 
@@ -80,7 +80,7 @@ The last file used is cached for the session so paging reads it once. It can rea
 Restore the previous `mcp-toolbox-peoplesoft/sql/ps_hcm_get_attachment_text.*` (and delete `ps_hcm_get_attachment_base64.*`), sync, deploy; then as `SYSADM` run `xx_ai_attachment_pkg_uninstall.sql` and `xx_ai_security_pkg_uninstall.sql`.
 
 ## How it was tested
-On Oracle Database Free (26ai, Oracle Text), with stand-in `SYSADM` tables and a stand-in `PS_SECURITY_PKG1` returning the failure JSON seen on the real database and a success JSON:
+On Oracle Database@Google Cloud (19c, Oracle Text), with stand-in `SYSADM` tables and a stand-in `PS_SECURITY_PKG1` returning the failure JSON seen on the real database and a success JSON:
 - **Install:** the real scripts through SQLcl as `SYSADM`, twice.
 - **Attachments:** a file in 3 parts, a Word file, a PDF, a file only in `PSFILE_ATTDET`, a file with two versions (newest used), an empty file and a missing one. Base64 round trips were byte-identical at chunk sizes 7 (rounded to 6), 700, 1,500 and 2,800.
 - **Tools:** both `.sql` tool statements ran as `SYSADM_AI` and paged correctly.
