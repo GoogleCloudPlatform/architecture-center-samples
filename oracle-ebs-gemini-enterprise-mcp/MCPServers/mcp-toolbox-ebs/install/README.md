@@ -31,7 +31,7 @@ The package now lets a signed-in user switch their own operating unit, responsib
 
 **Other changes in this version:** `ebs_initialize_context` takes `p_user_id` (was `p_email_address`) and a new `p_reinitialize` (`'Y'` skips the "already initialised" shortcut); an operating unit given by name is looked up in `HR_OPERATING_UNITS` first, as the default branch names it, then by inventory organization name as before. Reinstalling the package does not touch stored contexts.
 
-**Tools (all in `mcp-toolbox-ebs/sql/`, wrapper-only):** `ebs_change_my_context` and `ebs_reset_my_context` (toolset `context_switching`, they change state) and `ebs_get_my_context`, `ebs_list_my_responsibilities`, `ebs_list_my_operating_units` (toolset `context_discovery`, read-only). They need this package: install `xx_ai_security_pkg.sql` as `APPS` (an editioned object: normal custom-code process) before deploying a `tools_agent.yaml` / `tools_sec.yaml` that contains them, or they fail with `PLS-00302`. The package logic was also run on an Oracle 23 stub with stand-ins for the EBS objects (set, refused values, stored choice on a new connection, reset of a stale pooled session, fallback of a broken stored context, unknown user).
+**Tools (all in `mcp-toolbox-ebs/sql/`, wrapper-only):** `ebs_change_my_context` and `ebs_reset_my_context` (toolset `context_switching`, they change state) and `ebs_get_my_context`, `ebs_list_my_responsibilities`, `ebs_list_my_operating_units` (toolset `context_discovery`, read-only). They need this package: install `xx_ai_security_pkg.sql` as `APPS` (an editioned object: normal custom-code process) before deploying a `tools_agent.yaml` / `tools_sec.yaml` that contains them, or they fail with `PLS-00302`. The package logic was also run on Oracle Database@Google Cloud (19c) with stand-ins for the EBS objects (set, refused values, stored choice on a new connection, reset of a stale pooled session, fallback of a broken stored context, unknown user).
 
 ### Grants and the `ebs_execute_sql` tool
 
@@ -80,7 +80,7 @@ The Toolbox user (`APPS_AI`) can call every function it may execute through `ebs
 2. Then, as `APPS`: `@mcp-toolbox-ebs/install/xx_ai_attachment_pkg_uninstall.sql`.
 
 ### How it was tested
-The text functions (as `get_chunk`, `get_length` and `get_status` of the earlier `XX_AI_ATTACHMENT_TEXT_PKG`) were tested on Oracle Database Free with Oracle Text, against stub `APPS` attachment tables and an `APPS_AI` user with `SELECT` and `EXECUTE` only:
+The text functions (as `get_chunk`, `get_length` and `get_status` of the earlier `XX_AI_ATTACHMENT_TEXT_PKG`) were tested on Oracle Database@Google Cloud (19c) with Oracle Text, against stub `APPS` attachment tables and an `APPS_AI` user with `SELECT` and `EXECUTE` only:
 - **Install:** run in SQLcl as `APPS`, both fresh and a second time.
 - **Content:** `.doc`, `.docx`, `.rtf` and `.pdf` all returned their text, and a 6-page PDF paged correctly. An image-only PDF returned `NO_TEXT`, and a damaged PDF returned the filter's "corrupted" message.
 - **Tool:** the post-install `ebs_get_attachment_text` ran directly, through `toolbox invoke` (go-ora), and inside the PL/SQL security wrapper.
