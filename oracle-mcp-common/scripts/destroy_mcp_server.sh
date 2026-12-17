@@ -11,7 +11,7 @@
 #          plus the legacy <service>-secrets), and only those named <service>-*;
 #        - deletes the config folder gs://<bucket>/<service>/ (the tools files, and the old tools.yaml).
 #      The bucket itself is never deleted: it may be shared with other services.
-#   3. Offers to blank MCP_SERVER_SQL_URL in mcp-toolbox-<system>/.env when it points at the deleted service.
+#   3. Offers to blank MCP_SERVER_SQL_URL in oracle-<system>-gemini-enterprise-mcp/MCPServers/mcp-toolbox-<system>/.env when it points at the deleted service.
 #
 # Only services marked as made by deploy_mcp_server.sh (label managed-by=oracle-mcp-1p-deploy, any name) are
 # deleted; an unmarked one (deployed before the label existed, or by hand) needs --force.
@@ -26,7 +26,8 @@ SCRIPT_VERSION="1.0.0"
 echo "destroy_mcp_server.sh v${SCRIPT_VERSION}" >&2
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+COMMON_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+REPO_ROOT="$(cd "${COMMON_ROOT}/.." && pwd)"
 cd "${REPO_ROOT}"
 
 # shellcheck source=lib.sh
@@ -41,7 +42,7 @@ CLI_SET=" "
 
 usage() {
     cat <<EOF
-Usage: ./scripts/destroy_mcp_server.sh --system {ebs|peoplesoft|jde} [OPTIONS]
+Usage: ./oracle-mcp-common/scripts/destroy_mcp_server.sh --system {ebs|peoplesoft|jde} [OPTIONS]
 
 Deletes the Toolbox Cloud Run service of ONE system and, if that worked, its secrets and its
 config folder in Cloud Storage. The bucket, service account and IAM roles are left alone.
@@ -104,7 +105,7 @@ if [ "${LIST_ONLY}" = true ]; then
         --format='table(metadata.name:label=SERVICE,metadata.labels."cloud.googleapis.com/location":label=REGION,status.url:label=URL,status.conditions[0].status:label=READY,metadata.labels."managed-by":label=MANAGED_BY,spec.template.spec.serviceAccountName:label=SERVICE_ACCOUNT)' \
         || die "Could not list Cloud Run services: check 'gcloud auth list' and your permissions."
     echo "MANAGED_BY shows oracle-mcp-1p-deploy for services made by deploy_mcp_server.sh; others need --force to be destroyed." >&2
-    echo "Delete one with: ./scripts/destroy_mcp_server.sh --system <system> [--variant <v>] [--service-name <name>] --check" >&2
+    echo "Delete one with: ./oracle-mcp-common/scripts/destroy_mcp_server.sh --system <system> [--variant <v>] [--service-name <name>] --check" >&2
     exit 0
 fi
 
@@ -248,19 +249,21 @@ if [ "${KEEP_CONFIG}" = false ] && [ -n "${GCS_DIR}" ]; then
     fi
 fi
 
-# --- 3. The recorded URL ---
+# --- 3. Offer to blank MCP_SERVER_SQL_URL when it pointed at the deleted service ---
 CUR_URL="$(env_value MCP_SERVER_SQL_URL)"
-if [ -n "${CUR_URL}" ] && [ -n "${SERVICE_URL}" ] && [[ "${CUR_URL}" == "${SERVICE_URL}"* || "${CUR_URL}" == "https://${SERVICE_NAME}-"*.run.app* ]]; then
-    echo "MCP_SERVER_SQL_URL in ${ENV_FILE#${REPO_ROOT}/} still points at the deleted service (${CUR_URL})."
+if [ -n "${CUR_URL}" ] && { [[ "${CUR_URL}" == "https://${SERVICE_NAME}-"* ]] || { [ -n "${SERVICE_URL}" ] && [[ "${CUR_URL}" == "${SERVICE_URL}"* ]]; }; }; then
+    echo ""
+    echo "MCP_SERVER_SQL_URL in ${ENV_FILE#${REPO_ROOT}/} points at the deleted service (${CUR_URL})."
     if confirm "Blank MCP_SERVER_SQL_URL in ${ENV_FILE#${REPO_ROOT}/}?"; then
-        env_set MCP_SERVER_SQL_URL ""; echo "  💾 MCP_SERVER_SQL_URL blanked"
+        env_set MCP_SERVER_SQL_URL ""
+        echo "  💾 blanked MCP_SERVER_SQL_URL in ${ENV_FILE#${REPO_ROOT}/}"
     fi
 fi
 
 echo ""
 if [ "${FAILED}" -gt 0 ]; then
-    echo "⚠️  Service deleted, but ${FAILED} cleanup step(s) failed (see above). Delete the rest by hand."
-    exit 1
+    die "${SERVICE_NAME} was deleted, but ${FAILED} leftover item(s) above could not be removed."
 fi
-echo "🎉 ${SERVICE_NAME} destroyed. Redeploy with: ./scripts/deploy_mcp_server.sh ${SYSARGS}"
-echo "   Left in place: the service account and its roles, the bucket, the agent (./scripts/deploy_agent.sh ${SYSARGS})."
+echo "=================================================================="
+echo "🧹 Destroyed ${SERVICE_NAME}"
+echo "=================================================================="

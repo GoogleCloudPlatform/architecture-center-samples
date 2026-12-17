@@ -9,4 +9,4 @@ with the e-mail it has already verified.
 - The Toolbox does **not** check who is calling (no `authServices`, no `authRequired`).
 - Deploy it only behind a private service that nobody but the agent can invoke, because anyone who can call
   the Toolbox can claim to be any user.
-- Deploy: `scripts/deploy_mcp_server.sh --system ebs --variant agent`
+- Deploy: `oracle-mcp-common/scripts/deploy_mcp_server.sh --system ebs --variant agent`

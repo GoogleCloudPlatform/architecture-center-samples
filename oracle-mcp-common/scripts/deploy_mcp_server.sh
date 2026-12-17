@@ -26,9 +26,9 @@
 #
 # One isolated deployment per target system. --system {ebs,peoplesoft,jde} is REQUIRED (no
 # default; 'ps' is accepted as an alias of peoplesoft) and selects:
-#   - the env file        mcp-toolbox-<system>/.env     (the repo-root .env is never read or written)
+#   - the env file        oracle-<system>-gemini-enterprise-mcp/MCPServers/mcp-toolbox-<system>/.env
 #   - the service name    mcp-toolbox-<ebs|ps|jde>
-#   - the config folder   mcp-toolbox-<system>/tools/   (source.yaml + one yaml per toolset)
+#   - the config folder   oracle-<system>-gemini-enterprise-mcp/MCPServers/mcp-toolbox-<system>/tools/
 #   - the secrets         <service-name>-<var>, and the GCS path <service-name>/tools/
 # so each system gets its own env file, Cloud Run service, secrets and config, and a deploy of
 # one can never touch another. Same conventions as deploy_agent.sh: blank settings are detected and fixed or explained, a read-only
@@ -42,7 +42,8 @@ echo "deploy_mcp_server.sh v${SCRIPT_VERSION}" >&2
 TOOLBOX_VERSION=1.14.0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+COMMON_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+REPO_ROOT="$(cd "${COMMON_ROOT}/.." && pwd)"
 cd "${REPO_ROOT}"
 
 # shellcheck source=lib.sh
@@ -88,10 +89,10 @@ CLI_SET=" "
 
 usage() {
     cat <<EOF
-Usage: ./scripts/deploy_mcp_server.sh --system {ebs|peoplesoft|jde} [OPTIONS]
+Usage: ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system {ebs|peoplesoft|jde} [OPTIONS]
 
 Deploys the MCP Toolbox for ONE target system to private Cloud Run. Each system has its own
-env file (mcp-toolbox-<system>/.env), service, secrets and tools file, so deployments are fully isolated.
+env file (oracle-<system>-gemini-enterprise-mcp/MCPServers/mcp-toolbox-<system>/.env), service, secrets and tools file, so deployments are fully isolated.
 Every action that changes anything asks for confirmation first (-y/--yes skips the prompts).
 
 Required:
@@ -100,7 +101,7 @@ Required:
                           "sec" and "agent": its own mcp-toolbox-<system>/.env.<NAME>, service name
                           mcp-toolbox-<ebs|ps|jde>-<NAME> and secrets. DB credentials fall back to
                           mcp-toolbox-<system>/.env.database unless mcp-toolbox-<system>/.env.<NAME>.database exists.
-                          Reads ./mcp-toolbox-<system>/.env (mcp-toolbox-ebs/.env, mcp-toolbox-peoplesoft/.env, mcp-toolbox-jde/.env; the root
+                          Reads oracle-<system>-gemini-enterprise-mcp/MCPServers/mcp-toolbox-<system>/.env (the root
                           .env is never used). Create one with --init-env.
 
 Options:
@@ -111,13 +112,13 @@ Options:
   --bucket, --config-bucket BUCKET  GCS bucket for the config folder (default: MCP_TOOLBOX_BUCKET in mcp-toolbox-<system>/.env, or auto-discovered)
   --secret-name NAME      [Legacy] Secret Manager secret holding the old tools.yaml (default: <service-name>-secrets)
   --image URL             Toolbox container image
-  --tools-dir PATH        config folder to deploy  (default: mcp-toolbox-<system>/tools, or mcp-toolbox-<system>/tools_<variant> with --variant)
+  --tools-dir PATH        config folder to deploy  (default: oracle-<system>-gemini-enterprise-mcp/MCPServers/mcp-toolbox-<system>/tools, or tools_<variant> with --variant)
                           (--tools-file is still accepted: tools_sec.yaml is read as the folder tools_sec)
   --network NAME          VPC network for Direct VPC egress (to reach the database)
   --subnet NAME           Subnet in that network and region
 
 Setup:
-  --init-env              Create mcp-toolbox-<system>/.env from .env.example, replacing its {{...}}
+  --init-env              Create oracle-<system>-gemini-enterprise-mcp/MCPServers/mcp-toolbox-<system>/.env from oracle-mcp-common/.env.example, replacing its {{...}}
                           placeholders ({{SYSTEM}}, {{SYSTEM_SHORT}}, {{SYSTEM_UPPER}}) for the
                           chosen system, then exit. Asks before overwriting (-y to skip; -n previews).
 
@@ -200,10 +201,11 @@ VARIANT="$(printf '%s' "${VARIANT}" | tr 'A-Z' 'a-z')"
 VARIANT_SUFFIX="${VARIANT:+-${VARIANT}}"         # -sec   (service and secret names)
 VARIANT_EXT="${VARIANT:+.${VARIANT}}"            # .sec   (env file names)
 SYSARGS="--system ${SYSTEM}${VARIANT:+ --variant ${VARIANT}}"
-SYSTEM_DIR="mcp-toolbox-${SYSTEM}"   # per-system config folder under MCPServers/ (.env, tools*/)
+WORKLOAD_DIR="oracle-${SYSTEM}-gemini-enterprise-mcp"
+SYSTEM_DIR="${WORKLOAD_DIR}/MCPServers/mcp-toolbox-${SYSTEM}"   # per-system config folder (.env, tools*/)
 DEFAULT_SERVICE_NAME="mcp-toolbox-${SYSTEM_SHORT}${VARIANT_SUFFIX}"
 DEFAULT_SA_NAME="${SYSTEM_SHORT}-service-account"
-# This repo keeps the config in the folder mcp-toolbox-<system>/tools/ (source.yaml + one yaml per toolset).
+# This repo keeps the config in the folder oracle-<system>-gemini-enterprise-mcp/MCPServers/mcp-toolbox-<system>/tools/ (source.yaml + one yaml per toolset).
 # With --variant NAME the default is mcp-toolbox-<system>/tools_NAME/ (generate it with
 # sync_sql_to_yaml.py --system <system> --out tools_NAME).
 DEFAULT_TOOLS_DIR="${SYSTEM_DIR}/tools${VARIANT:+_${VARIANT}}"
@@ -224,9 +226,9 @@ DB_ENV_FILE="${REPO_ROOT}/${SYSTEM_DIR}/.env${VARIANT_EXT}.database"   # DB_CONN
 if [ -n "${VARIANT}" ] && [ ! -f "${DB_ENV_FILE}" ] && [ -f "${REPO_ROOT}/${SYSTEM_DIR}/.env.database" ]; then
     DB_ENV_FILE="${REPO_ROOT}/${SYSTEM_DIR}/.env.database"
 fi
-# Older layout kept these at the repo root as .env.<system> and .env.<system>.database
-LEGACY_ENV_FILE="${REPO_ROOT}/.env.${SYSTEM}"
-LEGACY_DB_ENV_FILE="${REPO_ROOT}/.env.${SYSTEM}.database"
+# Older layout kept these under MCPServers/.env.<system>
+LEGACY_ENV_FILE="${REPO_ROOT}/${WORKLOAD_DIR}/MCPServers/.env.${SYSTEM}"
+LEGACY_DB_ENV_FILE="${REPO_ROOT}/${WORKLOAD_DIR}/MCPServers/.env.${SYSTEM}.database"
 source "${SCRIPT_DIR}/gcp_common.sh"   # confirm, env_set, offer_save, choose_from, pf_*
 
 if [ "${INIT_ENV}" != true ] && [ -z "${VARIANT}" ]; then
@@ -242,7 +244,7 @@ if [ "${INIT_ENV}" != true ] && [ -z "${VARIANT}" ]; then
     done
 fi
 if [ "${INIT_ENV}" = true ]; then
-    TEMPLATE="${REPO_ROOT}/.env.example"
+    TEMPLATE="${COMMON_ROOT}/.env.example"
     [ -f "${TEMPLATE}" ] || die "${TEMPLATE} not found."
     info "Template: ${TEMPLATE}  ->  ${ENV_FILE}"
     if [ "${DRY_RUN}" = true ]; then
@@ -261,7 +263,7 @@ if [ "${INIT_ENV}" = true ]; then
         -e "s/{{SYSTEM}}/${SYSTEM}/g" "${TEMPLATE}" > "${ENV_FILE}"
     if grep -n '{{[A-Z_]*}}' "${ENV_FILE}" >&2; then die "Unreplaced placeholders remain in ${ENV_FILE}."; fi
     chmod 600 "${ENV_FILE}"
-    DB_TEMPLATE="${REPO_ROOT}/.env.example.database"
+    DB_TEMPLATE="${COMMON_ROOT}/.env.example.database"
     if [ -n "${VARIANT}" ] && [ ! -f "${REPO_ROOT}/${SYSTEM_DIR}/.env${VARIANT_EXT}.database" ]; then
         info "Variant '${VARIANT}' shares ${SYSTEM_DIR}/.env.database; create ${SYSTEM_DIR}/.env${VARIANT_EXT}.database only if it needs its own credentials."
     elif [ -f "${DB_ENV_FILE}" ]; then
@@ -271,10 +273,10 @@ if [ "${INIT_ENV}" = true ]; then
         chmod 600 "${DB_ENV_FILE}"
         info "Created ${DB_ENV_FILE}: fill in DB_CONNECTION_STRING, DB_USER and DB_PASSWORD for unattended deploys."
     fi
-    info "Created ${ENV_FILE}. Next: ./scripts/deploy_mcp_server.sh ${SYSARGS} --check"
+    info "Created ${ENV_FILE}. Next: ./oracle-mcp-common/scripts/deploy_mcp_server.sh ${SYSARGS} --check"
     exit 0
 fi
-[ -f "${ENV_FILE}" ] || die "${ENV_FILE} not found. Create it first: ./scripts/deploy_mcp_server.sh ${SYSARGS} --init-env"
+[ -f "${ENV_FILE}" ] || die "${ENV_FILE} not found. Create it first: ./oracle-mcp-common/scripts/deploy_mcp_server.sh ${SYSARGS} --init-env"
 info "System: ${SYSTEM}${VARIANT:+   Variant: ${VARIANT}}   Env file: ${ENV_FILE}"
 
 TMP_PF=$(mktemp)
@@ -329,6 +331,14 @@ from_env TOOLS_DIR          MCP_TOOLBOX_TOOLS_DIR         tools-dir
 if [ -z "${TOOLS_DIR}" ]; then   # older env files: MCP_TOOLBOX_TOOLS_FILE=mcp-toolbox-<system>/tools_sec.yaml
     TOOLS_DIR="$(env_value MCP_TOOLBOX_TOOLS_FILE)"; TOOLS_DIR="${TOOLS_DIR%.yaml}"
 fi
+# Normalize pre-consolidation or pre-rename relative paths (e.g. mcp-toolbox-<system>/tools_* or <system>/tools_*)
+case "${TOOLS_DIR}" in
+    "mcp-toolbox-${SYSTEM}/"*)
+        TOOLS_DIR="${SYSTEM_DIR}/${TOOLS_DIR#mcp-toolbox-${SYSTEM}/}" ;;
+    "${SYSTEM}/"*)
+        echo "⚠️  config folder '${TOOLS_DIR}' is the pre-rename location; using '${SYSTEM_DIR}/${TOOLS_DIR#${SYSTEM}/}'. Update MCP_TOOLBOX_TOOLS_DIR in ${ENV_FILE#${REPO_ROOT}/}." >&2
+        TOOLS_DIR="${SYSTEM_DIR}/${TOOLS_DIR#${SYSTEM}/}" ;;
+esac
 GOOGLE_CLIENT_ID="$(env_value GOOGLE_CLIENT_ID)"
 MCP_SERVER_SQL_URL="$(env_value MCP_SERVER_SQL_URL)"
 
@@ -350,8 +360,20 @@ fi
 [ -n "${TOOLS_DIR}" ]    || TOOLS_DIR="${DEFAULT_TOOLS_DIR}"
 [ -n "${REGION}" ]       || REGION="${DEFAULT_REGION}"
 
-# Resolve the config folder against the repo root when relative
-tools_path() { case "${TOOLS_DIR}" in /*) echo "${TOOLS_DIR}" ;; *) echo "${REPO_ROOT}/${TOOLS_DIR}" ;; esac; }
+# Resolve the config folder against the repo root (or system MCPServers dir) when relative
+tools_path() {
+    case "${TOOLS_DIR}" in
+        /*) echo "${TOOLS_DIR}" ;;
+        *)
+            if [ -d "${REPO_ROOT}/${TOOLS_DIR}" ]; then
+                echo "${REPO_ROOT}/${TOOLS_DIR}"
+            elif [ -d "${REPO_ROOT}/${WORKLOAD_DIR}/MCPServers/${TOOLS_DIR}" ]; then
+                echo "${REPO_ROOT}/${WORKLOAD_DIR}/MCPServers/${TOOLS_DIR}"
+            else
+                echo "${REPO_ROOT}/${TOOLS_DIR}"
+            fi ;;
+    esac
+}
 # source.yaml holds the sources and authServices (credentials, client ID): the only file the checks and rewrites touch
 source_path() { echo "$(tools_path)/source.yaml"; }
 tools_ok() { [ -f "$(source_path)" ]; }
