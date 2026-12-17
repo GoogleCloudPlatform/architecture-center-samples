@@ -9,7 +9,7 @@ on every build.
 - Every tool is wrapped in the PL/SQL security block, so the database applies that user's access rules.
 - Every tool needs a valid token (`authRequired`), so calls without one are refused with 401.
 - Safe to expose to callers that send their own Google token.
-- Deploy: `scripts/deploy_mcp_server.sh --system jde --variant sec`
+- Deploy: `oracle-mcp-common/scripts/deploy_mcp_server.sh --system jde --variant sec`
 
 ## Difference from `tools_agent/`
 

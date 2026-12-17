@@ -17,14 +17,16 @@
 LIB_VERSION="1.0.0"
 
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${LIB_DIR}/.." && pwd)"
+COMMON_ROOT="$(cd "${LIB_DIR}/.." && pwd)"
+REPO_ROOT="$(cd "${COMMON_ROOT}/.." && pwd)"
 ENV_FILE="${DEPLOY_ENV_FILE:-${REPO_ROOT}/.env}"
 
 RED=$'\033[0;31m'; YELLOW=$'\033[0;33m'; NC=$'\033[0m'
 
 # Select a system's env file. Call it before resolve_project so the project, project number and client ID
-# come from mcp-toolbox-<system>/.env (or mcp-toolbox-<system>/.env.<variant>), never from the repo-root .env.
-#   use_system_env SYSTEM [VARIANT]    sets SYSTEM, SYSTEM_SHORT, SYSTEM_DIR, VARIANT and ENV_FILE
+# come from oracle-<system>-gemini-enterprise-mcp/MCPServers/mcp-toolbox-<system>/.env (or .env.<variant>),
+# never from the repo-root .env.
+#   use_system_env SYSTEM [VARIANT]    sets SYSTEM, SYSTEM_SHORT, WORKLOAD_DIR, SYSTEM_DIR, VARIANT and ENV_FILE
 use_system_env() {
     SYSTEM="$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z')"
     VARIANT="$(printf '%s' "${2:-}" | tr 'A-Z' 'a-z')"
@@ -35,9 +37,10 @@ use_system_env() {
         *) die "--system {ebs|peoplesoft|jde} is required (got '${1:-}')." ;;
     esac
     [[ -z "${VARIANT}" || "${VARIANT}" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || die "--variant '${VARIANT}': use lowercase letters, digits and single hyphens."
-    SYSTEM_DIR="mcp-toolbox-${SYSTEM}"
+    WORKLOAD_DIR="oracle-${SYSTEM}-gemini-enterprise-mcp"
+    SYSTEM_DIR="${WORKLOAD_DIR}/MCPServers/mcp-toolbox-${SYSTEM}"
     ENV_FILE="${REPO_ROOT}/${SYSTEM_DIR}/.env${VARIANT:+.${VARIANT}}"
-    [ -f "${ENV_FILE}" ] || die "${ENV_FILE} not found. Create it: ./scripts/deploy_mcp_server.sh --system ${SYSTEM}${VARIANT:+ --variant ${VARIANT}} --init-env"
+    [ -f "${ENV_FILE}" ] || die "${ENV_FILE} not found. Create it: ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system ${SYSTEM}${VARIANT:+ --variant ${VARIANT}} --init-env"
 }
 
 # With an explicit --system the env file is authoritative: its values replace whatever the shell exports
@@ -51,7 +54,7 @@ env_file_wins() {
     done
 }
 
-# OAuth client JSON files for the selected system first (scripts/secrets/<system>*.json), then any other
+# OAuth client JSON files for the selected system first (oracle-mcp-common/scripts/secrets/<system>*.json), then any other
 client_jsons_for_system() {
     local f seen=" "
     shopt -s nullglob
@@ -116,7 +119,7 @@ PY
 find_client_jsons() {
     local f
     shopt -s nullglob
-    for f in "${LIB_DIR}"/secrets/*.json "${LIB_DIR}"/client_secret*.json "${REPO_ROOT}"/client_secret*.json; do
+    for f in "${LIB_DIR}"/secrets/*.json "${LIB_DIR}"/client_secret*.json "${COMMON_ROOT}"/client_secret*.json "${REPO_ROOT}"/client_secret*.json; do
         [ -s "${f}" ] || continue
         [ -n "$(json_client_field "${f}" client_id)" ] && [ -n "$(json_client_field "${f}" client_secret)" ] && echo "${f}"
     done

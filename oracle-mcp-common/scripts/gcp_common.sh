@@ -4,7 +4,7 @@
 # Version:     1.0.0  (variable GCP_COMMON_VERSION below)
 # Description: Shared GCP helpers for the deploy scripts (source it, do not run it).
 #
-# Shared helpers for deploy.sh and scripts/deploy_mcp_server.sh. Source it; do not execute.
+# Shared helpers for deploy.sh and oracle-mcp-common/scripts/deploy_mcp_server.sh. Source it; do not execute.
 #
 # The sourcing script must set, BEFORE calling these helpers:
 #   ENV_FILE    path of the shared .env file
@@ -178,4 +178,3 @@ pf_remedy() {
         echo "     ✖ fix command failed"
     fi
 }
-

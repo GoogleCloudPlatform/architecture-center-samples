@@ -1,11 +1,11 @@
-# OAuth client files (`scripts/secrets/`)
+# OAuth client files (`oracle-mcp-common/scripts/secrets/`)
 
 Put the Google **web application OAuth client** JSON for each system here. The deployment scripts
 read them, so you never copy a client ID or secret by hand.
 
 Everything in this directory except this README is git-ignored (`.gitignore`). The files contain a
 `client_secret`: never commit them, paste them into a chat, or leave them readable by others
-(`chmod 600 scripts/secrets/*.json`).
+(`chmod 600 oracle-mcp-common/scripts/secrets/*.json`).
 
 ## What the file is
 
@@ -20,7 +20,7 @@ command line:
    - `https://vertexaisearch.cloud.google.com/static/oauth/oauth.html`
 4. Create it, choose **Download JSON**, and save it here.
 
-`./scripts/setup_oauth_client.sh` prints these steps and validates the downloaded files (it checks
+`./oracle-mcp-common/scripts/setup_oauth_client.sh` prints these steps and validates the downloaded files (it checks
 for a top-level `web` key, `client_id`, `client_secret` and the redirect URIs).
 
 ## Naming: start the file name with the system
@@ -34,7 +34,7 @@ the scripts can tell the systems apart:
 | PeopleSoft | `ps` or `peoplesoft` | `ps_client_secret_123-abc.apps.googleusercontent.com.json` |
 | JD Edwards | `jde` | `jde_client_secret_123-abc.apps.googleusercontent.com.json` |
 
-Any suffix works. The lookup is `scripts/secrets/<prefix>*.json`.
+Any suffix works. The lookup is `oracle-mcp-common/scripts/secrets/<prefix>*.json`.
 
 ## Who reads them
 
