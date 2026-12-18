@@ -49,9 +49,9 @@ The last file used is cached for the session so paging reads it once. It can rea
 
 **To enable on an FSCM database:**
 1. `@xx_ai_staging_pkg.sql` as a DBA (needs `CREATE ANY PROCEDURE`) or as `SYSADM`; the script sets `CURRENT_SCHEMA = SYSADM` itself, so it always lands in `SYSADM`. `SYSADM` is the PeopleSoft owner and cannot be locked down the way `JDE_AI` can, so this package runs with `SYSADM`'s rights: it is small, only inserts into seven whitelisted tables, and only binds values, but that is the trade-off. A dedicated owner schema with `INSERT` on those seven tables would be tighter (the tools would then call that schema; not done).
-2. `@xx_ai_staging_pkg_grant.sql` (DBA) gives the Toolbox user `EXECUTE`; remove the `DISABLED:` lines in the four `.txt` files, run `python3 scripts/sync_sql_to_yaml.py` and `python3 scripts/build_and_validate.py --compile --compile-variants`, then call `ps_describe_staging_table` for each record and check that the voucher build setup (AP origin, build defaults) accepts staged data. The grant is separate on purpose: the Toolbox user can call any function it may execute through the `execute_sql` tool, so the grant is what makes writing to the staging tables reachable at all. `@xx_ai_staging_pkg_revoke.sql` takes it away; `@xx_ai_staging_pkg_uninstall.sql` removes the package.
+2. `@xx_ai_staging_pkg_grant.sql` (DBA) gives the Toolbox user `EXECUTE`; remove the `DISABLED:` lines in the four `.txt` files, run `python3 oracle-mcp-common/scripts/sync_sql_to_yaml.py --system peoplesoft` and `python3 oracle-mcp-common/scripts/build_and_validate.py --system peoplesoft --compile --compile-variants`, then call `ps_describe_staging_table` for each record and check that the voucher build setup (AP origin, build defaults) accepts staged data. The grant is separate on purpose: the Toolbox user can call any function it may execute through the `execute_sql` tool, so the grant is what makes writing to the staging tables reachable at all. `@xx_ai_staging_pkg_revoke.sql` takes it away; `@xx_ai_staging_pkg_uninstall.sql` removes the package.
 
-**Tested:** on Oracle Database@Google Cloud (19c) with stand-in tables with invented columns (`scripts/test_stub_ps_staging.py`: success, a failing later table rolls back the earlier ones, unknown column and SQL-injection keys refused, JSON type checks, limits, the Toolbox user cannot write the tables). **Not tested on a PeopleSoft FSCM database**: nothing about the real record layouts, required columns, the build processes or the AP origin setup is verified.
+**Tested:** on Oracle Database@Google Cloud (19c) with stand-in tables with invented columns (success, a failing later table rolls back the earlier ones, unknown column and SQL-injection keys refused, JSON type checks, limits, the Toolbox user cannot write the tables). **Not tested on a PeopleSoft FSCM database**: nothing about the real record layouts, required columns, the build processes or the AP origin setup is verified.
 
 ## Steps
 
@@ -70,11 +70,11 @@ The last file used is cached for the session so paging reads it once. It can rea
    ```bash
    cp mcp-toolbox-peoplesoft/install/ps_hcm_get_attachment_text.sql mcp-toolbox-peoplesoft/install/ps_hcm_get_attachment_text.txt \
       mcp-toolbox-peoplesoft/install/ps_hcm_get_attachment_base64.sql mcp-toolbox-peoplesoft/install/ps_hcm_get_attachment_base64.txt mcp-toolbox-peoplesoft/sql/
-   python3 scripts/sync_sql_to_yaml.py --system peoplesoft
-   python3 scripts/build_and_validate.py --system peoplesoft
+   python3 oracle-mcp-common/scripts/sync_sql_to_yaml.py --system peoplesoft
+   python3 oracle-mcp-common/scripts/build_and_validate.py --system peoplesoft
    ```
    The new `ps_hcm_get_attachment_text` replaces the current one (it takes `chunk` instead of `source` and `chunk_start`, and it joins multi-part files and reads PDF and Word). Commit through a PR; the copies in this folder can then be deleted.
-4. **Turn the wrapper on** when ready (`--wrap`, README §2.6). `build_and_validate.py` reports `sysadm.xx_ai_security_pkg` as not found until step 1 is done.
+4. **Turn the wrapper on** when ready (`--wrap`). `build_and_validate.py` reports `sysadm.xx_ai_security_pkg` as not found until step 1 is done.
 
 ## Rollback
 Restore the previous `mcp-toolbox-peoplesoft/sql/ps_hcm_get_attachment_text.*` (and delete `ps_hcm_get_attachment_base64.*`), sync, deploy; then as `SYSADM` run `xx_ai_attachment_pkg_uninstall.sql` and `xx_ai_security_pkg_uninstall.sql`.

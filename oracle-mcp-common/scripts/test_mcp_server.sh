@@ -797,7 +797,7 @@ if status == 200:
             print("     gcloud auth print-identity-token --account=<SA_EMAIL> --audiences='<CLIENT_ID>'")
         sys.exit(1)
 
-    result = resp_obj.get("result", {})
+    result = resp_obj.get("result") or {}
     if result.get("isError"):
         print(red(f"\n  ❌ Tool execution returned error in result:"))
         for item in result.get("content", []):

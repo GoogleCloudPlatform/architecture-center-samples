@@ -1,0 +1,5 @@
+Runs any single SELECT (or WITH) statement against the PeopleSoft 9.2 database and returns the rows.
+The statement runs under the security context of the signed-in user (user_id), so row and
+organisation security apply as for that user. Use fully qualified table names (e.g. sysadm.).
+Only queries are supported. Prefer the specific tools when one fits, and check column names
+before writing a query. A trailing ';' is ignored.
