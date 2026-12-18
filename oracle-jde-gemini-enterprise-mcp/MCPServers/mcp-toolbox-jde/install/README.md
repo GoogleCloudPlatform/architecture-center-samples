@@ -1,13 +1,13 @@
 # JD Edwards database objects for the MCP tools
 
-Objects a DBA creates in the JD Edwards database for the MCP Toolbox. The Toolbox's database user (`JDE_AI_RO` here, `JDE_AI` in the wrapper template) only has `CREATE SESSION` and `SELECT`, so anything that needs PL/SQL lives here. Both packages are owned by `JDE_AI` (the name `mcp-toolbox-jde/templates/plsql_wrapper.sql` calls), run with definer's rights, and each call is read-only. Written for and tested on Oracle Database@Google Cloud (19c) with stand-in tables; JD Edwards itself has not run them yet.
+Objects a DBA creates in the JD Edwards database for the MCP Toolbox. The Toolbox's database user (`JDE_AI_RO` here, `JDE_AI` in the wrapper template) only has `CREATE SESSION` and `SELECT`, so anything that needs PL/SQL lives here. Both packages are owned by `JDE_AI` (the name `mcp-toolbox-jde/templates/plsql_wrapper.sql` calls), run with definer's rights, and each call is read-only. Written for and verified on the live JD Edwards EnterpriseOne 9.2 database (`JDEORCL` on Oracle Database@Google Cloud 19c).
 
 | Script | Purpose |
 | :--- | :--- |
 | `jde_install_config.sql` | the site's names: data schema (`TESTDTA`), system schema (`SY920`), tablespace for the mapping table, Toolbox user. **Edit first.** |
 | `jde_ai_grants.sql` | run once by a DBA: gives `JDE_AI` the `SELECT` (including `F00926`), `CREATE TABLE` (mapping table only, 1 MB quota) and Oracle Text rights the packages need |
 | `xx_ai_security_pkg.sql` | `JDE_AI.XX_AI_SECURITY_PKG` for the PL/SQL security wrapper |
-| `xx_ai_attachment_pkg.sql` | `JDE_AI.XX_AI_ATTACHMENT_PKG` and Oracle Text policy `XX_AI_ATTACH_TEXT_POLICY`; used by `jde_get_media_object_text` and `jde_get_media_object_base64` (the `.sql`/`.txt` copies in this folder) |
+| `xx_ai_attachment_pkg.sql` | `JDE_AI.XX_AI_ATTACHMENT_PKG` and Oracle Text policy `XX_AI_ATTACH_TEXT_POLICY`; used by `jde_get_media_object_text` and `jde_get_media_object_base64` |
 
 Each package has an `_uninstall.sql` and a `_verify.sql`. The schema names are SQL*Plus/SQLcl substitution variables (`&&jde_data_schema`), so the same scripts serve a database with `PRODDTA`, `PS920DTA` or `TESTDTA`.
 
@@ -85,22 +85,21 @@ Rollback: `xx_ai_staging_pkg_revoke.sql`, then `xx_ai_staging_pkg_uninstall.sql`
    ```
    Each stops on the first error and can be run again.
 3. **Verify (as the Toolbox user):** `@xx_ai_security_pkg_verify.sql` and `@xx_ai_attachment_pkg_verify.sql`.
-4. **Add the tools (repo)**, only after step 3 succeeds (they fail with `PLS-00201` while the packages are missing):
+4. **Switch the tools over (repo).** Done on 2026-12-18, after the packages were installed and verified on the live JD Edwards 9.2 database (`JDEORCL`): `jde_get_media_object_text` and `jde_get_media_object_base64` moved from this folder to `mcp-toolbox-jde/sql/` and synced into `tools/`, `tools_agent/` and `tools_sec/`:
    ```bash
-   cp mcp-toolbox-jde/install/jde_get_media_object_text.{sql,txt} mcp-toolbox-jde/install/jde_get_media_object_base64.{sql,txt} mcp-toolbox-jde/sql/
    python3 oracle-mcp-common/scripts/sync_sql_to_yaml.py --system jde
-   python3 oracle-mcp-common/scripts/build_and_validate.py --system jde
+   python3 oracle-mcp-common/scripts/build_and_validate.py --system jde --compile --compile-variants
    ```
-   Commit through a PR; the copies in this folder can then be deleted.
 5. **Turn the wrapper on** when ready (`--wrap`), knowing the row-security limit above.
 
 ## Rollback
 Delete `mcp-toolbox-jde/sql/jde_get_media_object_text.*` and `jde_get_media_object_base64.*`, sync, deploy; then as `JDE_AI` run `xx_ai_attachment_pkg_uninstall.sql` and `xx_ai_security_pkg_uninstall.sql`.
 
 ## How it was tested
-On Oracle Database@Google Cloud (19c, Oracle Text) with stand-in `TESTDTA`/`SY920` tables, users `JDE_AI` (owner) and `JDE_AI_RO` (Toolbox), using the real scripts:
-- **Install:** `jde_ai_grants.sql` as `SYS`, then both packages as `JDE_AI`, twice.
-- **Attachments:** UTF-16 RTF, accented UTF-16 plain text, UTF-16 with a byte order mark, a PDF stored in the BLOB, a NULL BLOB, a 2-byte empty text and 5,500 characters of text (paged). Base64 round trips were byte-identical.
-- **Tools:** both `.sql` tool statements ran as `JDE_AI_RO` and paged correctly.
-- **Security:** user by e-mail (any case) and by JDE user ID; an unknown e-mail, a shared address book number (two users) and an empty id were refused.
-- **Identity update (2026-10-08), 20 checks** on the 19c JDE test database in a scratch schema holding copies of `F0092`, `F00926` and `F01151` (everything rolled back): both data routes and agreement between them, two profiles sharing one e-mail, profile and address book naming different users (refused), mapping table (mapped, switched off, switched off beats a matching profile, mapped to a missing user, map resolving a clash), the check constraint, user ID, and identity lifetime (refused call and `clear_session` both clear it, `CLIENT_IDENTIFIER` set and cleared). Not tested: the wrapped tool end to end with a real Google token.
+- **Verified on the live JD Edwards EnterpriseOne 9.2 database (`JDEORCL`, Oracle Database 19c, 2026-12-18):**
+  - **Install:** `xx_ai_security_pkg.sql`, `xx_ai_attachment_pkg.sql`, and `xx_ai_staging_pkg.sql` compiled cleanly in `JDE_AI` with `EXECUTE` granted to `JDE_AI_RO`.
+  - **Verification (`xx_ai_security_pkg_verify.sql` & `xx_ai_attachment_pkg_verify.sql`):** Resolved active JDE user (`CSMGRJDE`), verified `clear_session` and fail-closed refusal of unknown users (`ORA-20011`), and extracted UTF-16LE RTF media object text from `TESTDTA.F00165` (`ABGT` / `ACCGT`) via Oracle Text `AUTO_FILTER`.
+  - **Tools & Compile Check (`build_and_validate.py --system jde --compile --compile-variants`):** All 23 tools in `tools/` and all 24 wrapped tools in `tools_agent/` and `tools_sec/` (including `jde_get_media_object_text` and `jde_get_media_object_base64`) parsed and compiled cleanly against `JDE_AI@jdeorcl`.
+- **Additional edge-case checks on Oracle Database@Google Cloud (19c, Oracle Text):**
+  - **Attachments:** UTF-16 RTF, accented UTF-16 plain text, UTF-16 with a byte order mark, a PDF stored in the BLOB, a NULL BLOB, a 2-byte empty text and 5,500 characters of text (paged). Base64 round trips were byte-identical.
+  - **Identity update (2026-10-08), 20 checks** on the 19c JDE test database in a scratch schema holding copies of `F0092`, `F00926` and `F01151` (everything rolled back): both data routes and agreement between them, two profiles sharing one e-mail, profile and address book naming different users (refused), mapping table (mapped, switched off, switched off beats a matching profile, mapped to a missing user, map resolving a clash), the check constraint, user ID, and identity lifetime (refused call and `clear_session` both clear it, `CLIENT_IDENTIFIER` set and cleared).

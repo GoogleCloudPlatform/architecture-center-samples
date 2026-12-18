@@ -140,7 +140,130 @@ tools:
          AND cat.gtmoseqn = mo.gdmoseqn
       ORDER BY mo.gdtxky, mo.gdmoseqn
       FETCH FIRST 20 ROWS ONLY
+  jde_get_media_object_base64:
+    kind: oracle-sql
+    source: jde-oracle-source
+    description: |-
+      Returns the bytes stored in a JD Edwards media object as Base64 text, one piece per call, so a client can rebuild a file whose text cannot be read in the database. Give the object name and text key exactly as jde_get_media_object_attachment returns them, plus the sequence number. The response gives the stored size, bytes per piece, the number of pieces and whether more follow; call again with the next chunk number, keeping chunk_bytes the same, until has_more is N, then join the base64_chunk values in order and decode them. Text media objects are stored as UTF-16 (stored_encoding UTF-16LE); decode the bytes as UTF-16 little-endian.
+      Only content that is stored in the database can be returned. File, image and link media objects (types 1, 2 and 5) keep a file name or URL in F00165 and the file on the JDE server, so they return NO_CONTENT. For readable text use jde_get_media_object_text instead, which is much smaller. Objects over 50 MB are refused.
+      Attachments can hold personal data; the content is returned as stored.
+      Underlying Tables: F00165 (through the database package JDE_AI.XX_AI_ATTACHMENT_PKG, installed by a DBA from jde/install).
+      Security Context: JDE media object data; JDE does not enforce row security in the database, so use the PL/SQL wrapper and an authorised user in production.
+    parameters:
+    - name: object_name
+      type: string
+      description: Media object name (F00165.GDOBNM) exactly as returned by jde_get_media_object_attachment.
+        Required.
+    - name: text_key
+      type: string
+      description: Media object text key (F00165.GDTXKY) exactly as returned by jde_get_media_object_attachment.
+        Required.
+    - name: sequence
+      type: string
+      description: Media object sequence number (F00165.GDMOSEQN). Required.
+    - name: chunk
+      type: string
+      description: Which piece of the stored bytes to return, starting at 1. Empty
+        = 1. Repeat until has_more is N.
+    - name: chunk_bytes
+      type: string
+      description: Stored bytes per piece, rounded down to a multiple of 3 (default
+        1500, at most 1998). Use the same value for every call for one object.
+    statement: |-
+      WITH params AS (
+          SELECT
+              :object_name AS object_name,
+              :text_key AS text_key,
+              :sequence AS sequence,
+              :chunk AS chunk,
+              :chunk_bytes AS chunk_bytes
+          FROM dual
+      ),
+      info AS (
+          SELECT
+              p.object_name,
+              p.text_key,
+              TO_NUMBER(p.sequence) AS seq,
+              GREATEST(NVL(TO_NUMBER(p.chunk), 1), 1) AS chunk_no,
+              FLOOR(LEAST(GREATEST(NVL(TO_NUMBER(p.chunk_bytes), 1500), 3), 1998) / 3) * 3 AS bytes_per_chunk,
+              jde_ai.xx_ai_attachment_pkg.get_bytes(p.object_name, p.text_key, TO_NUMBER(p.sequence)) AS stored_bytes
+          FROM params p
+          WHERE p.object_name IS NOT NULL AND p.text_key IS NOT NULL AND p.sequence IS NOT NULL
+      )
+      SELECT
+          UPPER(i.object_name) AS object_name,
+          i.text_key,
+          i.seq AS sequence,
+          jde_ai.xx_ai_attachment_pkg.get_status(i.object_name, i.text_key, i.seq) AS media_object_status,
+          jde_ai.xx_ai_attachment_pkg.get_encoding(i.object_name, i.text_key, i.seq) AS stored_encoding,
+          i.stored_bytes,
+          i.bytes_per_chunk AS chunk_bytes,
+          CEIL(i.stored_bytes / i.bytes_per_chunk) AS chunk_count,
+          i.chunk_no AS chunk,
+          CASE WHEN i.chunk_no * i.bytes_per_chunk < i.stored_bytes THEN 'Y' ELSE 'N' END AS has_more,
+          jde_ai.xx_ai_attachment_pkg.get_base64_chunk(i.object_name, i.text_key, i.seq, i.chunk_no, i.bytes_per_chunk) AS base64_chunk
+      FROM info i
+  jde_get_media_object_text:
+    kind: oracle-sql
+    source: jde-oracle-source
+    description: |-
+      Returns the plain text of a JD Edwards media object attachment, 1,000 characters per call. JDE stores text media objects as UTF-16 and often as RTF; this tool decodes both, and also reads PDF or Word files when they are kept in the database. Give the object name and text key exactly as jde_get_media_object_attachment returns them, plus the sequence number. The response says whether the object has content (media_object_status: OK, NOT_FOUND, TOO_LARGE over 50 MB, or NO_CONTENT), whether text could be read (text_status: OK, NO_TEXT, ERROR with the reason), how many chunks there are and whether more follow; call again with the next chunk number until has_more is N.
+      File, image and link media objects (types 1, 2 and 5) keep only a file name or URL in the database, and the file itself is on the JDE server, so they come back as NO_CONTENT: report the file name from jde_get_media_object_attachment instead of inventing content. Use jde_get_media_object_base64 for the stored bytes.
+      Attachments can hold personal data. The text is returned as stored; masking belongs to the calling skill.
+      Underlying Tables: F00165 (through the database package JDE_AI.XX_AI_ATTACHMENT_PKG, installed by a DBA from jde/install).
+      Security Context: JDE media object data; JDE does not enforce row security in the database, so use the PL/SQL wrapper and an authorised user in production.
+    parameters:
+    - name: object_name
+      type: string
+      description: Media object name (F00165.GDOBNM) exactly as returned by jde_get_media_object_attachment,
+        e.g. 'GT03B11'. Required.
+    - name: text_key
+      type: string
+      description: Media object text key (F00165.GDTXKY) exactly as returned by jde_get_media_object_attachment.
+        Required.
+    - name: sequence
+      type: string
+      description: Media object sequence number (F00165.GDMOSEQN). Required.
+    - name: chunk
+      type: string
+      description: Which 1,000-character piece of the text to return, starting at
+        1. Empty = 1. Repeat with 2, 3 ... until has_more is N.
+    statement: |-
+      WITH params AS (
+          SELECT
+              :object_name AS object_name,
+              :text_key AS text_key,
+              :sequence AS sequence,
+              :chunk AS chunk
+          FROM dual
+      ),
+      info AS (
+          SELECT
+              p.object_name,
+              p.text_key,
+              TO_NUMBER(p.sequence) AS seq,
+              GREATEST(NVL(TO_NUMBER(p.chunk), 1), 1) AS chunk_no,
+              jde_ai.xx_ai_attachment_pkg.get_text_length(p.object_name, p.text_key, TO_NUMBER(p.sequence)) AS text_characters
+          FROM params p
+          WHERE p.object_name IS NOT NULL AND p.text_key IS NOT NULL AND p.sequence IS NOT NULL
+      )
+      SELECT
+          UPPER(i.object_name) AS object_name,
+          i.text_key,
+          i.seq AS sequence,
+          jde_ai.xx_ai_attachment_pkg.get_status(i.object_name, i.text_key, i.seq) AS media_object_status,
+          jde_ai.xx_ai_attachment_pkg.get_encoding(i.object_name, i.text_key, i.seq) AS stored_encoding,
+          jde_ai.xx_ai_attachment_pkg.get_bytes(i.object_name, i.text_key, i.seq) AS stored_bytes,
+          jde_ai.xx_ai_attachment_pkg.get_text_status(i.object_name, i.text_key, i.seq) AS text_status,
+          i.text_characters,
+          CEIL(i.text_characters / 1000) AS chunk_count,
+          i.chunk_no AS chunk,
+          CASE WHEN i.chunk_no * 1000 < i.text_characters THEN 'Y' ELSE 'N' END AS has_more,
+          jde_ai.xx_ai_attachment_pkg.get_text_chunk(i.object_name, i.text_key, i.seq, i.chunk_no, 1000) AS text_chunk
+      FROM info i
 toolsets:
   plain_language_notice_generator:
   - jde_get_customer_notice_details
   - jde_get_media_object_attachment
+  - jde_get_media_object_base64
+  - jde_get_media_object_text
