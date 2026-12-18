@@ -733,8 +733,9 @@ ensure_db_secrets() {
             else
                 new_hash="$(printf '%s' "${SECRET_VALUE}" | shasum -a 256 | cut -d' ' -f1)"
             fi
-            local cur_val
-            if cur_val="$(gcloud secrets versions access latest --secret "${secret}" --project "${PROJECT}" 2>/dev/null)"; then
+            local cur_val_raw cur_val
+            if cur_val_raw="$(gcloud secrets versions access latest --secret "${secret}" --project "${PROJECT}" 2>/dev/null && printf x)"; then
+                cur_val="${cur_val_raw%x}"
                 if command -v sha256sum >/dev/null 2>&1; then
                     cur_hash="$(printf '%s' "${cur_val}" | sha256sum | cut -d' ' -f1)"
                 else
@@ -744,8 +745,8 @@ ensure_db_secrets() {
                     echo "     ⚠️  The new value of ${var} is IDENTICAL to the current version of ${secret}; no new version added."
                     SECRET_VALUE=""; continue
                 fi
-                # Same text but not the same bytes: only the trailing newline or whitespace differs
-                if [ "${cur_val}" = "${SECRET_VALUE}" ]; then
+                # Same text after stripping trailing whitespace/newlines, but not the same raw bytes
+                if [ "${cur_val%"${cur_val##*[![:space:]]}"}" = "${SECRET_VALUE}" ]; then
                     echo "     ⚠️  The current version of ${secret} differs from the new value only by a trailing newline or whitespace;" \
                          "the new version removes it (a stray newline in a credential is a classic cause of ORA-01017)."
                 fi

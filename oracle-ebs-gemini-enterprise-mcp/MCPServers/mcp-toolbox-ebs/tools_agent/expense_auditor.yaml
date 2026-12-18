@@ -201,7 +201,7 @@ tools:
                   aila.quantity_invoiced,
                   aila.amount AS invoice_line_amount,
                   rcv.quantity AS quantity_received,
-                  (NVL(aila.amount, 0) - (NVL(pla.unit_price, 0) * NVL(rcv.quantity, 0))) AS match_variance,
+                  (NVL(aila.amount, 0) - (NVL(pla.unit_price, 0) * CASE WHEN aila.rcv_transaction_id IS NULL THEN NVL(aila.quantity_invoiced, 0) ELSE NVL(rcv.quantity, 0) END)) AS match_variance,
                   gad.award_id,
                   gad.project_id,
                   gad.task_id

@@ -16,7 +16,9 @@ SELECT
     papf.full_name,
     papf.first_name,
     papf.last_name,
-    papf.national_identifier AS ssn_tax_id,
+    CASE WHEN papf.national_identifier IS NULL THEN NULL
+         ELSE 'XXXXX' || SUBSTR(REGEXP_REPLACE(papf.national_identifier, '[^0-9A-Za-z]', ''), -4)
+    END AS ssn_tax_id,
     TO_CHAR(papf.date_of_birth, 'YYYY-MM-DD') AS date_of_birth,
     paaf.assignment_number,
     paaf.job_id,

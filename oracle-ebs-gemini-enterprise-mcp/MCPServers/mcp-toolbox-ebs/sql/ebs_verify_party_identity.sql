@@ -61,7 +61,7 @@ JOIN apps.hz_parties hp
     ON hp.party_type = 'PERSON'
    AND ((p.party_id IS NOT NULL AND hp.party_id = TO_NUMBER(p.party_id))
      OR (p.party_id IS NULL AND LENGTH(TRIM(p.legal_name)) >= 3
-         AND UPPER(hp.party_name) LIKE UPPER('%' || TRIM(p.legal_name) || '%')))
+         AND UPPER(hp.party_name) LIKE UPPER(TRIM(p.legal_name) || '%')))
 JOIN apps.hz_person_profiles hpp
     ON hp.party_id = hpp.party_id
    AND TRUNC(SYSDATE) BETWEEN hpp.effective_start_date AND NVL(hpp.effective_end_date, TRUNC(SYSDATE))

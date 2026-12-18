@@ -37,7 +37,7 @@ tools:
       JOIN apps.mtl_parameters mp ON mp.organization_id = msi.organization_id
       CROSS JOIN params p
       WHERE (p.keyword IS NULL
-             OR UPPER(msi.segment1) LIKE UPPER('%' || p.keyword || '%')
+             OR msi.segment1 LIKE UPPER(p.keyword || '%')
              OR UPPER(msi.description) LIKE UPPER('%' || p.keyword || '%'))
         AND (p.location IS NULL OR mp.organization_code = UPPER(p.location))
         AND msi.enabled_flag = 'Y'
