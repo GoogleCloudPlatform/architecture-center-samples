@@ -109,6 +109,7 @@ CREATE OR REPLACE PACKAGE BODY xx_ai_attachment_pkg AS
         g_text := NULL;
         g_text_done := FALSE;
         g_text_status := NULL;
+        g_cache_key := NULL;
     END free_cache;
 
     PROCEDURE load_blob(p_object IN VARCHAR2, p_key IN VARCHAR2, p_seq IN NUMBER) IS
@@ -221,6 +222,10 @@ CREATE OR REPLACE PACKAGE BODY xx_ai_attachment_pkg AS
                 IF l_utf8 IS NOT NULL AND DBMS_LOB.ISTEMPORARY(l_utf8) = 1 THEN
                     DBMS_LOB.FREETEMPORARY(l_utf8);
                 END IF;
+                IF g_text IS NOT NULL AND DBMS_LOB.ISTEMPORARY(g_text) = 1 THEN
+                    DBMS_LOB.FREETEMPORARY(g_text);
+                END IF;
+                g_text := NULL;
                 g_text_status := 'ERROR: ' || SUBSTR(REPLACE(SQLERRM, CHR(10), ' '), 1, 3900);
                 ROLLBACK;
                 RETURN;

@@ -18,7 +18,7 @@ SELECT
     TRIM(ya.yaalph) AS full_name,
     TRIM(ww.wwgnnm) AS first_name,
     TRIM(ww.wwsrnm) AS last_name,
-    TRIM(ya.yassn) AS ssn_tax_id,
+    CASE WHEN TRIM(ya.yassn) IS NOT NULL THEN 'XXX-XX-' || SUBSTR(TRIM(ya.yassn), -4) END AS ssn_tax_id,
     CASE WHEN ya.yadob > 0 THEN TO_CHAR(TO_DATE(TO_CHAR(ya.yadob + 1900000), 'YYYYDDD'), 'YYYY-MM-DD') END AS date_of_birth,
     TRIM(ya.yasex) AS gender,
     TRIM(al.aladd1) AS home_address,
@@ -63,11 +63,12 @@ JOIN proddta.f060116 ya
 LEFT JOIN proddta.f0111 ww
     ON ww.wwan8 = ya.yaan8
    AND ww.wwidln = 0
-LEFT JOIN (
-    SELECT a.*
+OUTER APPLY (
+    SELECT a.aladd1, a.alcty1, a.aladds, a.aladdz
     FROM proddta.f0116 a
-    WHERE a.aleftb = (SELECT MAX(x.aleftb) FROM proddta.f0116 x WHERE x.alan8 = a.alan8)
+    WHERE a.alan8 = ya.yaan8
+    ORDER BY a.aleftb DESC
+    FETCH FIRST 1 ROW ONLY
 ) al
-    ON al.alan8 = ya.yaan8
 LEFT JOIN proddta.f0006 bu
     ON bu.mcmcu = ya.yahmcu;
