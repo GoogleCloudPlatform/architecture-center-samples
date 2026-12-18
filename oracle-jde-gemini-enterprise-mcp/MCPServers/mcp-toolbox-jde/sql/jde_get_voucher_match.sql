@@ -70,19 +70,17 @@ LEFT JOIN proddta.f4311 pd
    AND pd.pdkcoo = mt.prkcoo
    AND pd.pdsfxo = mt.prsfxo
    AND pd.pdlnid = mt.prlnid
-LEFT JOIN (
-    SELECT prdoco, prdcto, prkcoo, prsfxo, prlnid,
-           SUM(prurec) AS qty_received,
-           SUM(prarec) AS amt_received
-    FROM proddta.f43121
-    WHERE prmatc = '1'
-    GROUP BY prdoco, prdcto, prkcoo, prsfxo, prlnid
+OUTER APPLY (
+    SELECT SUM(r.prurec) AS qty_received,
+           SUM(r.prarec) AS amt_received
+    FROM proddta.f43121 r
+    WHERE r.prmatc = '1'
+      AND r.prdoco = mt.prdoco
+      AND r.prdcto = mt.prdcto
+      AND r.prkcoo = mt.prkcoo
+      AND r.prsfxo = mt.prsfxo
+      AND r.prlnid = mt.prlnid
 ) rc
-    ON rc.prdoco = mt.prdoco
-   AND rc.prdcto = mt.prdcto
-   AND rc.prkcoo = mt.prkcoo
-   AND rc.prsfxo = mt.prsfxo
-   AND rc.prlnid = mt.prlnid
 LEFT JOIN proddta.f0101 sup
     ON sup.aban8 = rp.rpan8
 LEFT JOIN proddta.f0006 bu

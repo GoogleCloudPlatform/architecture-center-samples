@@ -218,7 +218,7 @@ CREATE OR REPLACE PACKAGE BODY xx_ai_attachment_pkg AS
                              END;
         EXCEPTION
             WHEN OTHERS THEN
-                IF DBMS_LOB.ISTEMPORARY(l_utf8) = 1 THEN
+                IF l_utf8 IS NOT NULL AND DBMS_LOB.ISTEMPORARY(l_utf8) = 1 THEN
                     DBMS_LOB.FREETEMPORARY(l_utf8);
                 END IF;
                 g_text_status := 'ERROR: ' || SUBSTR(REPLACE(SQLERRM, CHR(10), ' '), 1, 3900);

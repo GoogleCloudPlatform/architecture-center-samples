@@ -193,6 +193,20 @@ def strip_literals_and_comments(sql):
 _LITERAL_OR_COMMENT_RE = re.compile(r"('(?:[^']|'')*'|--[^\n]*|/\*.*?\*/)", re.DOTALL)
 
 
+def mask_literals_and_comments(sql):
+    """Returns a copy of sql of the exact same length with string literal contents and comments replaced by spaces."""
+    def _blank(s):
+        return re.sub(r"[^\n]", " ", s)
+
+    def _repl(m):
+        tok = m.group(0)
+        if tok.startswith("'"):
+            return "'" + _blank(tok[1:-1]) + "'"
+        return _blank(tok)
+
+    return _LITERAL_OR_COMMENT_RE.sub(_repl, sql)
+
+
 def apply_schema_vars(system, statement):
     """Replaces each configurable schema prefix (for example proddta.) with ${VAR:prefix}. outside literals and comments."""
     mapping = SCHEMA_VARS.get(system)
@@ -251,8 +265,8 @@ def parse_sql_file(path):
     code, comments = strip_literals_and_comments(body)
     code = code.rstrip()
     if code.endswith(";"):
-        cut = body.rstrip().rfind(";")
-        body = body[:cut].rstrip()
+        cut = mask_literals_and_comments(body).rfind(";")
+        body = (body[:cut] + body[cut + 1:]).rstrip()
         code = code[:-1]
     if not code.strip():
         raise SqlFileError("empty SQL statement")
