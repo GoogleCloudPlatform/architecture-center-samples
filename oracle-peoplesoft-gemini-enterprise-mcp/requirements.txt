@@ -1,6 +1,6 @@
 #This file is just to make your life simpler to run locally any sub folder
 fastapi==0.110.0
-google-adk==1.39.1
+google-adk==1.40.0
 google-cloud-aiplatform==1.165.1
 httpx==0.27.0
 mcp==1.29.1
