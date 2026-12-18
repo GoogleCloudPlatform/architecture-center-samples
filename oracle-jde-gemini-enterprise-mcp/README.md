@@ -129,9 +129,16 @@ cd JDEScripts
 sqlplus sys/<SYS_PASSWORD>@<JDE_DB_HOST>:1521/jdeorcl as sysdba @install_all_mcp_db.sql
 ```
 
-### 5.3 Step 2: Deploy the Hybrid JDE MCP Server to Artifact Registry & Cloud Run
+### 5.3 Step 2: Choose Your MCP Server Architecture & Deployment Path
 
-#### Option A: 1-Command Artifact Registry + Cloud Run Deployment (`deploy.sh`)
+This repository supports two complementary MCP Server architectures for JD Edwards EnterpriseOne 9.2:
+
+| Architecture | Directory | Runtime & Capabilities | Database Security & Attachments | Deployment Script |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Hybrid JDE Orchestrator v3 + SQL MCP Server** | `MCPServers/mcp-jde-orchestrator/` | Python `FastMCP` server combining live JDE Orchestrator v3 REST APIs (`:7077`) with 7 normalized manufacturing SQL views (`VW_JDE_MFG_*`) | Application-level identity mapping (`F0092` / `F01151`) + JDE Orchestrator session auth | `MCPServers/mcp-jde-orchestrator/deploy.sh` *(Option A)* or Terraform *(Option C)* |
+| **2. Hardened Modular GenAI Toolbox MCP Server** | `MCPServers/mcp-toolbox-jde/` | Google `genai-toolbox` (`1.16.0`) serving 22 modular public-sector & financial SQL tools across 10 toolsets (`tools_sec/` & `tools_agent/`, generated from `sql/*.sql`) | **Fail-closed per-call PL/SQL wrapper** (`JDE_AI.XX_AI_SECURITY_PKG.init_user_session(:user_id)`) + **Oracle Text media object filter** (`JDE_AI.XX_AI_ATTACHMENT_PKG` for `F00165` UTF-16/RTF/PDF) + Z-file batch staging (`JDE_AI.XX_AI_STAGING_PKG`) | `oracle-mcp-common/scripts/deploy_mcp_server.sh --system jde --variant {sec\|agent}` *(Option D)* |
+
+#### Option A: 1-Command Artifact Registry + Cloud Run Deployment (`mcp-jde-orchestrator/deploy.sh`)
 
 ```bash
 cd MCPServers/mcp-jde-orchestrator
@@ -160,3 +167,35 @@ make deploy_mcp_server PROJECT_ID=your-gcp-project-id REGION=us-central1
 # 4. Deploy the JDE_Master Discrete Manufacturing AI Agent to Agent Engine
 make deploy_jde_agents PROJECT_ID=your-gcp-project-id REGION=us-central1
 ```
+
+#### Option D: Hardened Modular GenAI Toolbox Deployment (`oracle-mcp-common/scripts/deploy_mcp_server.sh` + `mcp-toolbox-jde/`)
+
+Use this path when you want to deploy the **22-tool `genai-toolbox` server** (`MCPServers/mcp-toolbox-jde/tools_sec/` or `tools_agent/`) with per-call fail-closed PL/SQL identity verification (`JDE_AI.XX_AI_SECURITY_PKG`) and `F00165` media object extraction (`JDE_AI.XX_AI_ATTACHMENT_PKG`).
+
+1. **Install the hardened PL/SQL packages in Oracle JD Edwards (`MCPServers/mcp-toolbox-jde/install/`):**
+   See [MCPServers/mcp-toolbox-jde/install/README.md](MCPServers/mcp-toolbox-jde/install/README.md) for full DBA instructions:
+   ```sql
+   -- 1. Edit MCPServers/mcp-toolbox-jde/install/jde_install_config.sql with your data/control schema names
+   -- 2. Connected as a DBA:
+   @MCPServers/mcp-toolbox-jde/install/jde_ai_grants.sql
+   -- 3. Connected as JDE_AI:
+   @MCPServers/mcp-toolbox-jde/install/xx_ai_security_pkg.sql
+   @MCPServers/mcp-toolbox-jde/install/xx_ai_attachment_pkg.sql
+   ```
+2. **Initialize your isolated environment file and run preflight validation (from the repository root):**
+   ```bash
+   # From the repository root (architecture-center-samples/):
+   ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system jde --variant sec --init-env
+   ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system jde --variant sec --preflight --fix
+   ```
+3. **Deploy, test, or tear down the hardened MCP Server:**
+   ```bash
+   ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system jde --variant sec
+   ./oracle-mcp-common/scripts/test_mcp_server.sh --system jde --variant sec --list-only
+   ./oracle-mcp-common/scripts/destroy_mcp_server.sh --system jde --variant sec --check
+   ```
+4. **(Optional) Regenerating the Modular YAML Toolsets from SQL Source (`MCPServers/mcp-toolbox-jde/sql/`):**
+   ```bash
+   python3 oracle-mcp-common/scripts/sync_sql_to_yaml.py --system jde
+   python3 oracle-mcp-common/scripts/build_and_validate.py --system jde --nocompile
+   ```

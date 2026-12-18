@@ -63,7 +63,7 @@ Media objects are in `F00165` (key `GDOBNM`, `GDTXKY`, `GDMOSEQN`; content `GDTX
 **Install (DBA), in this order:**
 1. `@jde_ai_staging_grants.sql` as the owner of the JDE data schema or a DBA (it needs `jde_data_schema` in `jde_install_config.sql`): `INSERT, SELECT` on the seven Z-files to `JDE_AI`, directly, not through a role.
 2. `@xx_ai_staging_pkg.sql` as a **DBA (recommended)** or as `JDE_AI`. The script sets `CURRENT_SCHEMA = JDE_AI` itself, so the package always becomes `JDE_AI.XX_AI_STAGING_PKG` (created in any other schema it would fail with `PLS-00904: insufficient privilege to access object JDE_AI.XX_AI_SECURITY_PKG`). A DBA installs it without `JDE_AI` logging in or holding `CREATE PROCEDURE`; it needs `CREATE ANY PROCEDURE`, which `SYSTEM` has. If an earlier attempt left the package in another schema: `DROP PACKAGE <that schema>.xx_ai_staging_pkg;`.
-3. **Enable the tools:** `@xx_ai_staging_pkg_grant.sql` (DBA) gives the Toolbox user `EXECUTE`; then remove the `DISABLED:` line in the `.txt` of the five `jde_stage_*` tools, run `python3 scripts/sync_sql_to_yaml.py` and `python3 scripts/build_and_validate.py --compile --compile-variants`. The grant is a separate step on purpose: the Toolbox user can call any function it may execute through the `execute_sql` tool (a `SELECT` may call an autonomous function), so this grant is what makes writing to the Z-files reachable at all, with or without the `jde_stage_*` tools. `@xx_ai_staging_pkg_revoke.sql` takes it away again.
+3. **Enable the tools:** `@xx_ai_staging_pkg_grant.sql` (DBA) gives the Toolbox user `EXECUTE`; then remove the `DISABLED:` line in the `.txt` of the five `jde_stage_*` tools, run `python3 oracle-mcp-common/scripts/sync_sql_to_yaml.py --system jde` and `python3 oracle-mcp-common/scripts/build_and_validate.py --system jde --compile --compile-variants`. The grant is a separate step on purpose: the Toolbox user can call any function it may execute through the `execute_sql` tool (a `SELECT` may call an autonomous function), so this grant is what makes writing to the Z-files reachable at all, with or without the `jde_stage_*` tools. `@xx_ai_staging_pkg_revoke.sql` takes it away again.
 4. **Optional hardening:** `@jde_ai_lock_owner.sql` (DBA) revokes `CREATE SESSION`, `CREATE PROCEDURE` and `CREATE TABLE` from `JDE_AI` and locks the account, so `JDE_AI` only owns the packages and its object grants: nobody can log in as the owner and change code or data with its `INSERT` rights, and a stolen `JDE_AI` password is worth nothing. Do it after all packages are installed; later installs are done as a DBA (step 2). Undo: `ALTER USER jde_ai ACCOUNT UNLOCK;` and grant the privileges back. The Toolbox user was never `JDE_AI` (it is the read-only user) and `execute_sql` cannot run DDL, so this guards against the owner account, not against the Toolbox.
 
 Rollback: `xx_ai_staging_pkg_revoke.sql`, then `xx_ai_staging_pkg_uninstall.sql` (and revoke the `INSERT` grants if you want them gone).
@@ -88,11 +88,11 @@ Rollback: `xx_ai_staging_pkg_revoke.sql`, then `xx_ai_staging_pkg_uninstall.sql`
 4. **Add the tools (repo)**, only after step 3 succeeds (they fail with `PLS-00201` while the packages are missing):
    ```bash
    cp mcp-toolbox-jde/install/jde_get_media_object_text.{sql,txt} mcp-toolbox-jde/install/jde_get_media_object_base64.{sql,txt} mcp-toolbox-jde/sql/
-   python3 scripts/sync_sql_to_yaml.py --system jde
-   python3 scripts/build_and_validate.py --system jde
+   python3 oracle-mcp-common/scripts/sync_sql_to_yaml.py --system jde
+   python3 oracle-mcp-common/scripts/build_and_validate.py --system jde
    ```
    Commit through a PR; the copies in this folder can then be deleted.
-5. **Turn the wrapper on** when ready (`--wrap`, README §2.6), knowing the row-security limit above.
+5. **Turn the wrapper on** when ready (`--wrap`), knowing the row-security limit above.
 
 ## Rollback
 Delete `mcp-toolbox-jde/sql/jde_get_media_object_text.*` and `jde_get_media_object_base64.*`, sync, deploy; then as `JDE_AI` run `xx_ai_attachment_pkg_uninstall.sql` and `xx_ai_security_pkg_uninstall.sql`.
