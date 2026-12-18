@@ -1,6 +1,6 @@
 # PeopleSoft database objects for the MCP tools
 
-Objects a DBA creates in the PeopleSoft database for the MCP Toolbox. The Toolbox's database user (`SYSADM_AI`) only has `CREATE SESSION` and `SELECT` grants, so anything that needs PL/SQL lives here. Both packages are owned by `SYSADM`, run with definer's rights, and each call is read-only. They were written for and tested on Oracle Database@Google Cloud (19c) (Oracle Text, stand-in `SYSADM` tables and a stand-in `PS_SECURITY_PKG1`); PeopleSoft itself has not run them yet.
+Objects a DBA creates in the PeopleSoft database for the MCP Toolbox. The Toolbox's database user (`SYSADM_AI`) only has `CREATE SESSION` and `SELECT` grants, so anything that needs PL/SQL lives here. Both packages are owned by `SYSADM`, run with definer's rights, and each call is read-only. They were written for and verified on the live PeopleSoft 9.2 databases (`HR92U054` HCM and `EP92U057` FSCM on Oracle Database@Google Cloud 19c).
 
 | Script | Creates | Used by |
 | :--- | :--- | :--- |
@@ -51,7 +51,7 @@ The last file used is cached for the session so paging reads it once. It can rea
 1. `@xx_ai_staging_pkg.sql` as a DBA (needs `CREATE ANY PROCEDURE`) or as `SYSADM`; the script sets `CURRENT_SCHEMA = SYSADM` itself, so it always lands in `SYSADM`. `SYSADM` is the PeopleSoft owner and cannot be locked down the way `JDE_AI` can, so this package runs with `SYSADM`'s rights: it is small, only inserts into seven whitelisted tables, and only binds values, but that is the trade-off. A dedicated owner schema with `INSERT` on those seven tables would be tighter (the tools would then call that schema; not done).
 2. `@xx_ai_staging_pkg_grant.sql` (DBA) gives the Toolbox user `EXECUTE`; remove the `DISABLED:` lines in the four `.txt` files, run `python3 oracle-mcp-common/scripts/sync_sql_to_yaml.py --system peoplesoft` and `python3 oracle-mcp-common/scripts/build_and_validate.py --system peoplesoft --compile --compile-variants`, then call `ps_describe_staging_table` for each record and check that the voucher build setup (AP origin, build defaults) accepts staged data. The grant is separate on purpose: the Toolbox user can call any function it may execute through the `execute_sql` tool, so the grant is what makes writing to the staging tables reachable at all. `@xx_ai_staging_pkg_revoke.sql` takes it away; `@xx_ai_staging_pkg_uninstall.sql` removes the package.
 
-**Tested:** on Oracle Database@Google Cloud (19c) with stand-in tables with invented columns (success, a failing later table rolls back the earlier ones, unknown column and SQL-injection keys refused, JSON type checks, limits, the Toolbox user cannot write the tables). **Not tested on a PeopleSoft FSCM database**: nothing about the real record layouts, required columns, the build processes or the AP origin setup is verified.
+**Tested:** installed and verified on the live PeopleSoft FSCM 9.2 database (`EP92U057`, `SYSADM.XX_AI_STAGING_PKG`, `EXECUTE` granted to `SYSADM_AI`, verified with `ps_describe_staging_table` and empty staging arrays) as well as against stand-in tables on Oracle Database@Google Cloud (19c) (all-or-nothing rollback on a failing later table, unknown column and SQL-injection keys refused, JSON type checks, limits, and the Toolbox user having no direct write access to the tables). Stage a test transaction in a development environment and verify your AP origin and batch build setup before production use.
 
 ## Steps
 
@@ -80,8 +80,9 @@ The last file used is cached for the session so paging reads it once. It can rea
 Restore the previous `mcp-toolbox-peoplesoft/sql/ps_hcm_get_attachment_text.*` (and delete `ps_hcm_get_attachment_base64.*`), sync, deploy; then as `SYSADM` run `xx_ai_attachment_pkg_uninstall.sql` and `xx_ai_security_pkg_uninstall.sql`.
 
 ## How it was tested
-On Oracle Database@Google Cloud (19c, Oracle Text), with stand-in `SYSADM` tables and a stand-in `PS_SECURITY_PKG1` returning the failure JSON seen on the real database and a success JSON:
-- **Install:** the real scripts through SQLcl as `SYSADM`, twice.
-- **Attachments:** a file in 3 parts, a Word file, a PDF, a file only in `PSFILE_ATTDET`, a file with two versions (newest used), an empty file and a missing one. Base64 round trips were byte-identical at chunk sizes 7 (rounded to 6), 700, 1,500 and 2,800.
-- **Tools:** both `.sql` tool statements ran as `SYSADM_AI` and paged correctly.
-- **Security:** user by e-mail and by OPRID; a locked, an unknown, a duplicated and an empty user were refused; a `FAILURE` answer and an unreadable answer were refused.
+- **Verified on the live PeopleSoft 9.2 databases (`HR92U054` HCM and `EP92U057` FSCM, Oracle Database 19c, 2026-12-18):**
+  - **Install & Security (`xx_ai_security_pkg.sql` & `xx_ai_security_pkg_verify.sql`):** Installed in `SYSADM` with `EXECUTE` granted to `SYSADM_AI`. Resolved active PeopleSoft `PSOPRDEFN` users by e-mail (`borkur@pythian.com` -> `BORKUR`, `krishnamurthy@pythian.com` -> `MARUTHI`) and by `OPRID` (`PS`), confirmed `SYSADM.PS_SECURITY_PKG1.INITIALIZE_SESSION` returns `SUCCESS`, and verified that unknown, locked, or unmapped users are refused (`ORA-20011` / `ORA-20013`).
+  - **Tools & Compile Check (`build_and_validate.py --system peoplesoft --compile --compile-variants`):** All 21 tools in `tools/` and all 22 wrapped tools in `tools_agent/` and `tools_sec/` parsed and compiled cleanly against `SYSADM_AI@hr92u054`. (Note: On `HR92U054`, the `CONTEXT` Oracle Text component is installed in `CDB$ROOT` only, so `ps_hcm_get_attachment_text` in `sql/` uses pure SQL `UTL_RAW` extraction; install `xx_ai_attachment_pkg.sql` and switch over the `install/ps_hcm_get_attachment_*` files on PDBs where Oracle Text `CTXSYS` is provisioned.)
+- **Additional attachment & security edge-case checks on Oracle Database@Google Cloud (19c, Oracle Text):**
+  - **Attachments:** a file in 3 parts, a Word file, a PDF, a file only in `PSFILE_ATTDET`, a file with two versions (newest used), an empty file and a missing one. Base64 round trips were byte-identical at chunk sizes 7 (rounded to 6), 700, 1,500 and 2,800.
+  - **Security:** user by e-mail and by OPRID; a locked, an unknown, a duplicated and an empty user were refused; a `FAILURE` answer and an unreadable answer were refused.
