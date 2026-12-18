@@ -39,7 +39,7 @@ set -euo pipefail
 SCRIPT_VERSION="1.0.0"
 echo "deploy_mcp_server.sh v${SCRIPT_VERSION}" >&2
 
-TOOLBOX_VERSION=1.14.0
+TOOLBOX_VERSION=1.16.0
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMMON_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
