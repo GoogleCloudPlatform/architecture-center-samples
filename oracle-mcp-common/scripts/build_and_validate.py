@@ -270,19 +270,21 @@ def run_checks_oracledb(user, password, dsn, checks):
         err.verifier_unsupported = "DPY-3015" in str(e)  # old password verifier: thin mode cannot connect
         raise err
     problems = []
-    with con:
-        cur = con.cursor()
-        for kind, name, payload in checks:
-            if kind == "proc":
-                owner, package, proc = payload
-                cur.execute(PROC_SQL, o=owner, p=package, r=proc)
-                if cur.fetchone()[0] == 0:
-                    problems.append((name, f"{owner}.{package}.{proc} not found (or no EXECUTE privilege) in the database"))
-                continue
-            try:
-                cur.execute(PARSE_BLOCK, stmt=payload)
-            except oracledb.Error as e:
-                problems.append((name, _first_line(e)))
+    try:
+        with con.cursor() as cur:
+            for kind, name, payload in checks:
+                if kind == "proc":
+                    owner, package, proc = payload
+                    cur.execute(PROC_SQL, o=owner, p=package, r=proc)
+                    if cur.fetchone()[0] == 0:
+                        problems.append((name, f"{owner}.{package}.{proc} not found (or no EXECUTE privilege) in the database"))
+                    continue
+                try:
+                    cur.execute(PARSE_BLOCK, stmt=payload)
+                except oracledb.Error as e:
+                    problems.append((name, _first_line(e)))
+    finally:
+        con.close()
     return problems
 
 

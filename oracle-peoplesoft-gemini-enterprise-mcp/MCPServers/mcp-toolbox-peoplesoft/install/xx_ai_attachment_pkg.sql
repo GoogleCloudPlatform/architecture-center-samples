@@ -95,6 +95,7 @@ CREATE OR REPLACE PACKAGE BODY xx_ai_attachment_pkg AS
         g_text := NULL;
         g_text_done := FALSE;
         g_text_status := NULL;
+        g_name := NULL;
     END free_cache;
 
     -- Joins the parts (FILE_SEQ order) of the newest version, from PS_HR_ATT_FILES first, then PSFILE_ATTDET.
@@ -105,7 +106,6 @@ CREATE OR REPLACE PACKAGE BODY xx_ai_attachment_pkg AS
             RETURN;
         END IF;
         free_cache;
-        g_name := p_name;
         g_status := 'NOT_FOUND';
         DBMS_LOB.CREATETEMPORARY(g_blob, TRUE, DBMS_LOB.SESSION);
         FOR r IN (SELECT file_data FROM ps_hr_att_files
@@ -136,6 +136,11 @@ CREATE OR REPLACE PACKAGE BODY xx_ai_attachment_pkg AS
                         WHEN DBMS_LOB.GETLENGTH(g_blob) > c_max_bytes THEN 'TOO_LARGE'
                         ELSE 'OK'
                     END;
+        g_name := p_name;
+    EXCEPTION
+        WHEN OTHERS THEN
+            free_cache;
+            RAISE;
     END load_blob;
 
     PROCEDURE load_text(p_name IN VARCHAR2) IS
@@ -166,6 +171,10 @@ CREATE OR REPLACE PACKAGE BODY xx_ai_attachment_pkg AS
             EXCEPTION
                 WHEN OTHERS THEN
                     g_text_status := 'ERROR: ' || SUBSTR(REPLACE(SQLERRM, CHR(10), ' '), 1, 3900);
+                    IF g_text IS NOT NULL AND DBMS_LOB.ISTEMPORARY(g_text) = 1 THEN
+                        DBMS_LOB.FREETEMPORARY(g_text);
+                    END IF;
+                    g_text := NULL;
             END;
         END IF;
         COMMIT;
