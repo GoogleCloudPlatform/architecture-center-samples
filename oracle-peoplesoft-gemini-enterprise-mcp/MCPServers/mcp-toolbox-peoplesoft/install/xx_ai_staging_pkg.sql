@@ -126,7 +126,7 @@ CREATE OR REPLACE PACKAGE BODY sysadm.xx_ai_staging_pkg AS
                     l_col := UPPER(l_keys(k));
                     l_el  := l_obj.get(l_keys(k));
                     IF l_el.is_null THEN
-                        DBMS_SQL.BIND_VARIABLE(l_cur, ':b' || k, CAST(NULL AS VARCHAR2));
+                        DBMS_SQL.BIND_VARIABLE(l_cur, ':b' || k, TO_CHAR(NULL));
                     ELSIF l_types(l_col) = 'NUMBER' THEN
                         IF NOT l_el.is_number THEN
                             RAISE_APPLICATION_ERROR(-20001, p_record || ' row ' || (i + 1) || ': ' || l_col || ' needs a JSON number');

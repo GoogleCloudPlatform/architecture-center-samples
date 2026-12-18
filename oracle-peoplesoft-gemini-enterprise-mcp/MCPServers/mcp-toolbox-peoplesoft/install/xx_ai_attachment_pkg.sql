@@ -118,6 +118,8 @@ CREATE OR REPLACE PACKAGE BODY xx_ai_attachment_pkg AS
             END IF;
         END LOOP;
         IF NOT l_found THEN
+            -- Both PS_HR_ATT_FILES and PSFILE_ATTDET expand the PeopleTools FILE_ATTDET_SBR subrecord
+            -- (ATTACHSYSFILENAME, FILE_SEQ, VERSION, FILE_SIZE, LASTUPDDTTM, LASTUPDOPRID, FILE_DATA).
             FOR r IN (SELECT file_data FROM psfile_attdet
                        WHERE attachsysfilename = p_name
                          AND version = (SELECT MAX(version) FROM psfile_attdet WHERE attachsysfilename = p_name)

@@ -155,9 +155,13 @@ tools:
                       UTL_RAW.CAST_TO_VARCHAR2(DBMS_LOB.SUBSTR(u.file_data, 512, 1)) AS head_txt
                   FROM params p
                   JOIN (
-                      SELECT 'PS_HR_ATT_FILES' AS src, f.* FROM sysadm.ps_hr_att_files f
+                      SELECT 'PS_HR_ATT_FILES' AS src,
+                             f.attachsysfilename, f.file_seq, f.version, f.file_size, f.lastupddttm, f.file_data
+                        FROM sysadm.ps_hr_att_files f
                       UNION ALL
-                      SELECT 'PSFILE_ATTDET' AS src, d.* FROM sysadm.psfile_attdet d
+                      SELECT 'PSFILE_ATTDET' AS src,
+                             d.attachsysfilename, d.file_seq, d.version, d.file_size, d.lastupddttm, d.file_data
+                        FROM sysadm.psfile_attdet d
                   ) u
                       ON u.attachsysfilename = p.attach_sys_filename
                      AND (p.source IS NULL OR u.src = UPPER(p.source))
