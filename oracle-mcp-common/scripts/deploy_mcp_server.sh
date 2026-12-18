@@ -394,8 +394,8 @@ gcs_folder_state() {
 }
 # Make the Cloud Storage folder ($1) identical to the local one: copies changed files, deletes the ones removed locally
 gcs_folder_sync() {
-    local local_d rc; local_d="$(stage_tools_dir)"
-    gcloud storage rsync "${local_d}" "$1" --recursive --delete-unmatched-destination-objects --project "${PROJECT}"; rc=$?
+    local local_d rc=0; local_d="$(stage_tools_dir)"
+    gcloud storage rsync "${local_d}" "$1" --recursive --delete-unmatched-destination-objects --project "${PROJECT}" || rc=$?
     rm -rf "${local_d}"; return ${rc}
 }
 

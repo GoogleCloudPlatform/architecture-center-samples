@@ -126,6 +126,10 @@ CREATE OR REPLACE PACKAGE BODY xx_ai_attachment_pkg AS
             EXCEPTION
                 WHEN OTHERS THEN
                     g_status := 'ERROR: ' || SUBSTR(REPLACE(SQLERRM, CHR(10), ' '), 1, 3900);
+                    IF g_text IS NOT NULL AND DBMS_LOB.ISTEMPORARY(g_text) = 1 THEN
+                        DBMS_LOB.FREETEMPORARY(g_text);
+                    END IF;
+                    g_text := NULL;
             END;
         END IF;
         COMMIT;

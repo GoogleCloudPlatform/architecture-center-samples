@@ -66,11 +66,14 @@ FROM (
             AND NVL(aerl.receipt_verified_flag, 'N') <> 'Y') AS lines_receipt_unverified,
         (SELECT COUNT(*)
            FROM apps.fnd_attached_documents fad
-          WHERE (fad.entity_name = 'OIE_HEADER_ATTACHMENTS' AND fad.pk1_value = TO_CHAR(aerh.report_header_id))
-             OR (fad.entity_name = 'OIE_LINE_ATTACHMENTS'
-                 AND fad.pk1_value IN (SELECT TO_CHAR(l.report_line_id)
-                                         FROM apps.ap_expense_report_lines_all l
-                                        WHERE l.report_header_id = aerh.report_header_id))) AS attachment_count,
+          WHERE fad.entity_name = 'OIE_HEADER_ATTACHMENTS' AND fad.pk1_value = TO_CHAR(aerh.report_header_id))
+        +
+        (SELECT COUNT(*)
+           FROM apps.fnd_attached_documents fad
+          WHERE fad.entity_name = 'OIE_LINE_ATTACHMENTS'
+            AND fad.pk1_value IN (SELECT TO_CHAR(l.report_line_id)
+                                    FROM apps.ap_expense_report_lines_all l
+                                   WHERE l.report_header_id = aerh.report_header_id)) AS attachment_count,
         COUNT(*) OVER () AS total_matches,
         ROW_NUMBER() OVER (ORDER BY aerh.week_end_date DESC, aerh.report_header_id DESC) AS row_number,
         p.offset_rows

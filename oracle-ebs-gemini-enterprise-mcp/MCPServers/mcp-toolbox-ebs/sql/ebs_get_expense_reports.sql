@@ -91,9 +91,15 @@ LEFT JOIN apps.ap_pol_violations_all apv
     ON aerl.report_header_id = apv.report_header_id
    AND aerl.distribution_line_number = apv.distribution_line_number
 -- 4. Dual check for either Header or Line level iExpense attachments
-LEFT JOIN apps.fnd_attached_documents fad
-    ON (fad.entity_name = 'OIE_HEADER_ATTACHMENTS' AND fad.pk1_value = TO_CHAR(aerh.report_header_id))
-    OR (fad.entity_name = 'OIE_LINE_ATTACHMENTS' AND fad.pk1_value = TO_CHAR(aerl.report_line_id))
+OUTER APPLY (
+    SELECT fad.entity_name, fad.document_id
+    FROM apps.fnd_attached_documents fad
+    WHERE fad.entity_name = 'OIE_HEADER_ATTACHMENTS' AND fad.pk1_value = TO_CHAR(aerh.report_header_id)
+    UNION ALL
+    SELECT fad.entity_name, fad.document_id
+    FROM apps.fnd_attached_documents fad
+    WHERE fad.entity_name = 'OIE_LINE_ATTACHMENTS' AND fad.pk1_value = TO_CHAR(aerl.report_line_id)
+) fad
 LEFT JOIN apps.fnd_documents fd
     ON fad.document_id = fd.document_id
 LEFT JOIN apps.fnd_documents_tl fdt

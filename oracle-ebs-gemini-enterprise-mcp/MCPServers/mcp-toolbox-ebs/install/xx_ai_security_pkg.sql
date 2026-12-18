@@ -126,7 +126,6 @@ END mcp_toolbox_log;
 function get_email 
 return varchar2
 is
-PRAGMA AUTONOMOUS_TRANSACTION;
 l_email_address       VARCHAR2(240);
 begin
   if nvl(apps.fnd_global.user_id,-1) = -1
