@@ -69,11 +69,13 @@ CREATE OR REPLACE PACKAGE BODY xx_ai_security_pkg AS
         l_json    VARCHAR2(4000);
         l_status  VARCHAR2(200);
         l_message VARCHAR2(1000);
+        l_obj     JSON_OBJECT_T;
     BEGIN
         l_json := sysadm.ps_security_pkg1.initialize_session(l_oprid);
         BEGIN
-            l_status  := JSON_OBJECT_T.parse(l_json).get_string('STATUS');
-            l_message := JSON_OBJECT_T.parse(l_json).get_string('MESSAGE');
+            l_obj     := JSON_OBJECT_T.parse(l_json);
+            l_status  := l_obj.get_string('STATUS');
+            l_message := l_obj.get_string('MESSAGE');
         EXCEPTION
             WHEN OTHERS THEN
                 RAISE_APPLICATION_ERROR(-20013, 'PeopleSoft security setup returned an unreadable answer for ' || l_oprid);

@@ -837,9 +837,9 @@ if status == 200:
         # Pick max 5 representative columns if wide
         display_keys = keys[:6]
         col_widths = {k: max(len(k), max(len(str(r.get(k, ""))) for r in records[:50])) for k in display_keys}
-        # Cap width at 36
+        # Cap width at 36 and enforce minimum width of 5 so col_widths[k]-3 never underflows
         for k in col_widths:
-            col_widths[k] = min(col_widths[k], 36)
+            col_widths[k] = max(min(col_widths[k], 36), 5)
 
         header_str = "  " + "  ".join(bold(f"{k:<{col_widths[k]}}") for k in display_keys)
         sep_str = "  " + "  ".join("-" * col_widths[k] for k in display_keys)

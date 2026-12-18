@@ -1349,7 +1349,8 @@ PY
         else
             pf_ok "Service is private (no public invoker)"
         fi
-        local want="https://${SERVICE_NAME}-${PROJECT_NUMBER}.${REGION}.run.app/mcp/"
+        local want="${svc_url:+${svc_url%/}/mcp/}"
+        [ -n "${want}" ] || want="https://${SERVICE_NAME}-${PROJECT_NUMBER}.${REGION}.run.app/mcp/"
         if [ -n "${MCP_SERVER_SQL_URL}" ] && [ "${MCP_SERVER_SQL_URL}" != "${want}" ]; then
             pf_warn "MCP_SERVER_SQL_URL in ${ENV_FILE#${REPO_ROOT}/} (${MCP_SERVER_SQL_URL}) differs from this service (${want})"
         fi
@@ -1674,7 +1675,9 @@ fi
 echo "If the service fails to start, check its logs for an unresolved \${VARIABLE}: gcloud run services logs read ${SERVICE_NAME} --region ${REGION} --project ${PROJECT}"
 
 # Offer to record the service URL for deploy.sh / the agent
-NEW_URL="https://${SERVICE_NAME}-${PROJECT_NUMBER}.${REGION}.run.app/mcp/"
+NEW_URL="$(gcloud run services describe "${SERVICE_NAME}" --project "${PROJECT}" --region "${REGION}" --format='value(status.url)' 2>/dev/null || true)"
+NEW_URL="${NEW_URL:+${NEW_URL%/}/mcp/}"
+[ -n "${NEW_URL}" ] || NEW_URL="https://${SERVICE_NAME}-${PROJECT_NUMBER}.${REGION}.run.app/mcp/"
 if ! cli_set service-name; then
     if [ "${MCP_SERVER_SQL_URL}" != "${NEW_URL}" ]; then
         echo ""
