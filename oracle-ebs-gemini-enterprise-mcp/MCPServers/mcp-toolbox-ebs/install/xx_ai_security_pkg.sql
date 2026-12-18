@@ -14,7 +14,7 @@
 --
 --* Active Oracle E-Business Suite R12.2 instance running on Oracle Database 19c[cite: 1].
 --* Target table `APPS.XX_GGLTOOLBOX$MCP_LOG` must exist for logging execution traces.
---* standard EBS tables/views (`fnd_user`, `fnd_responsibility_vl`, `fnd_application`, `hr_operating_units`, `fnd_security_groups_vl`, `fnd_user_resp_groups_direct`, `org_organization_definitions`) must be accessible.
+--* standard EBS tables/views (`fnd_user`, `fnd_responsibility_vl`, `fnd_application`, `hr_operating_units`, `fnd_security_groups_vl`, `fnd_user_resp_groups_all`, `org_organization_definitions`) must be accessible.
 
 
 -- Per-user EBS context chosen with ebs_change_my_context (operating unit / responsibility / application).
@@ -266,7 +266,7 @@ BEGIN
             l_actual_resp_name
             
         FROM
-            apps.fnd_user_resp_groups_direct urg,
+            apps.fnd_user_resp_groups_all    urg,
             apps.fnd_responsibility_vl       r
         WHERE 1=1
                 
@@ -313,7 +313,7 @@ BEGIN
         SELECT DISTINCT 
            fa.application_short_name
          into l_application_short_name
-         FROM   apps.fnd_user_resp_groups_direct furg  
+         FROM   apps.fnd_user_resp_groups_all furg  
          JOIN   apps.fnd_responsibility_vl fr         ON furg.responsibility_id = fr.responsibility_id
                                                     AND furg.responsibility_application_id = fr.application_id
          JOIN   apps.fnd_application_vl fa            ON fr.application_id = fa.application_id
@@ -357,22 +357,55 @@ BEGIN
     IF l_operating_unit is null
     THEN
     BEGIN
-          SELECT DISTINCT
+          SELECT
                 hou.organization_id AS operating_unit_id,
                 hou.name            AS operating_unit_name
             INTO
                l_ou_id,
                l_operating_unit
-            FROM apps.fnd_user_resp_groups_direct furg 
-            JOIN apps.fnd_responsibility_vl       fr ON furg.responsibility_id = fr.responsibility_id AND furg.responsibility_application_id = fr.application_id
-            JOIN apps.fnd_application_vl          fa ON fr.application_id = fa.application_id
-            JOIN apps.fnd_profile_option_values   fpov ON fpov.level_value = furg.responsibility_id AND fpov.level_id = 10003 -- Level 10003 is 'Responsibility' level
-            JOIN apps.fnd_profile_options         fp ON fpov.profile_option_id = fp.profile_option_id
-            JOIN apps.hr_operating_units          hou ON hou.organization_id = TO_NUMBER(fpov.profile_option_value)
+            FROM apps.fnd_profile_options         fp
+            JOIN apps.fnd_profile_option_values   fpov ON fpov.profile_option_id = fp.profile_option_id
+                                                      AND fpov.application_id = fp.application_id
+            JOIN apps.hr_operating_units          hou  ON hou.organization_id = TO_NUMBER(fpov.profile_option_value DEFAULT NULL ON CONVERSION ERROR)
+            LEFT JOIN apps.fnd_user_resp_groups_all furg ON fpov.level_id = 10003
+                                                        AND furg.user_id = l_user_id
+                                                        AND furg.responsibility_id = fpov.level_value
+                                                        AND furg.responsibility_application_id = fpov.level_value_application_id
+                                                        AND (furg.start_date IS NULL OR furg.start_date <= SYSDATE)
+                                                        AND (furg.end_date IS NULL OR furg.end_date > SYSDATE)
+            LEFT JOIN apps.fnd_responsibility_vl  fr   ON fr.responsibility_id = furg.responsibility_id
+                                                      AND fr.application_id = furg.responsibility_application_id
+                                                      AND (fr.start_date IS NULL OR fr.start_date <= SYSDATE)
+                                                      AND (fr.end_date IS NULL OR fr.end_date > SYSDATE)
+            LEFT JOIN apps.fnd_application_vl     fa   ON fa.application_id = fr.application_id
             WHERE fp.profile_option_name = 'ORG_ID'
-                AND furg.user_id = l_user_id
-                AND fa.application_short_name NOT IN ( 'SYSADMIN', 'FND', 'XDO', 'ALR' )
-            ORDER BY operating_unit_id
+              AND (
+                    -- 1. User level (10004)
+                    (fpov.level_id = 10004 AND fpov.level_value = l_user_id)
+                    OR
+                    -- 2. Active selected Responsibility level (10003)
+                    (fpov.level_id = 10003 AND fpov.level_value = l_resp_id AND fpov.level_value_application_id = l_resp_appl_id)
+                    OR
+                    -- 3. Any other active user Responsibility level (10003)
+                    (fpov.level_id = 10003 AND furg.user_id IS NOT NULL AND fr.responsibility_id IS NOT NULL
+                     AND fa.application_short_name NOT IN ( 'SYSADMIN', 'FND', 'XDO', 'ALR' ))
+                    OR
+                    -- 4. Application level (10002) for active responsibility's application
+                    (fpov.level_id = 10002 AND fpov.level_value = l_resp_appl_id)
+                    OR
+                    -- 5. Site level (10001)
+                    (fpov.level_id = 10001 AND fpov.level_value = 0)
+                  )
+            ORDER BY
+                CASE
+                    WHEN fpov.level_id = 10004 THEN 1
+                    WHEN fpov.level_id = 10003 AND fpov.level_value = l_resp_id AND fpov.level_value_application_id = l_resp_appl_id THEN 2
+                    WHEN fpov.level_id = 10003 THEN 3
+                    WHEN fpov.level_id = 10002 THEN 4
+                    WHEN fpov.level_id = 10001 THEN 5
+                    ELSE 6
+                END,
+                hou.organization_id
             FETCH FIRST 1 ROW ONLY;
     EXCEPTION
         WHEN NO_DATA_FOUND THEN
@@ -573,9 +606,10 @@ BEGIN
     END;
     apply_context(l_ou, l_resp, l_app);
     IF UPPER(NVL(l_status, 'NONE')) <> 'SUCCESS' AND l_saved THEN
-        -- the stored choice no longer works (responsibility end-dated, operating unit removed): use the default
-        mcp_toolbox_log('Stored context of ' || l_email || ' failed, using the default: '
+        -- the stored choice no longer works (responsibility end-dated, operating unit removed): clear it and use the default
+        mcp_toolbox_log('Stored context of ' || l_email || ' failed, clearing stored context and using the default: '
                         || SUBSTR(NVL(l_message, l_status), 1, 300), 'WARN', l_email, 'init_user_session');
+        save_context(l_email, NULL, NULL, NULL);
         apply_context(NULL, NULL, NULL);
     END IF;
     IF UPPER(NVL(l_status, 'NONE')) <> 'SUCCESS' THEN

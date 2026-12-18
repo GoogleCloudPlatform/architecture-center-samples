@@ -34,6 +34,8 @@ exadb_public_key.pub
 exascale_outputs.yaml
 
 # Ignore OAuth client secret JSON files in oracle-mcp-common
+__pycache__/
+*.py[cod]
 oracle-mcp-common/scripts/secrets/*
 !oracle-mcp-common/scripts/secrets/README.md
 oracle-mcp-common/scripts/client_secret*.json

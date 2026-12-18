@@ -19,7 +19,7 @@ The same two entry points exist in the PeopleSoft and JD Edwards packages, so ev
 | `xx_ai_security_pkg_verify.sql` | as `APPS_AI`: resolves a real user's e-mail, sets the context, and checks an unknown user is refused |
 | `xx_ai_security_pkg_uninstall.sql` | drops the package |
 
-Install as `APPS` through the normal process for custom code (`APPS` objects are editioned), then run the verify script as `APPS_AI`. A package installed without `init_user_session` (an older version) makes `build_and_validate.py --system ebs --compile-variants` report `init_user_session not found`.
+Install as `APPS` through the normal process for custom code (`APPS` objects are editioned), then run the verify script as `APPS_AI`. A package installed without `init_user_session` (an older version) makes `oracle-mcp-common/scripts/build_and_validate.py --system ebs --compile-variants` report `init_user_session not found`.
 
 ### Changing the EBS context: `set_context`, `reset_context`, `get_session_context`
 
@@ -35,7 +35,7 @@ The package now lets a signed-in user switch their own operating unit, responsib
 
 ### Grants and the `ebs_execute_sql` tool
 
-The Toolbox user (`APPS_AI`) can call every function it may execute through `ebs_execute_sql` (a `SELECT` may call an autonomous function), whether or not a dedicated tool exists for it. So the `EXECUTE` grants on `xx_ai_security_pkg` (context functions, needed by the wrapper) and on `apps.ge_ebs_mcp_tools` (reserve, on-hand, supplier, AP invoice: its source is not in this repository) decide what an agent with `ebs_execute_sql` can change, always as the signed-in user. `APPS` is the application owner and cannot be locked down, so the controls are: grant `EXECUTE` on write packages only where the write tools are meant to be enabled, and do not enable `ebs_execute_sql` where that is not intended. A DBA can list what is granted with `SELECT table_name, privilege FROM dba_tab_privs WHERE grantee = 'APPS_AI' AND (table_name LIKE 'GE_EBS%' OR table_name LIKE 'XX_AI%');`. DECISIONS.md section 23.
+The Toolbox user (`APPS_AI`) can call every function it may execute through `ebs_execute_sql` (a `SELECT` may call an autonomous function), whether or not a dedicated tool exists for it. So the `EXECUTE` grants on `xx_ai_security_pkg` (context functions, needed by the wrapper) and on `apps.ge_ebs_mcp_tools` (`EBSScripts/ge_ebs_mcp_tools.plb`: reserve, on-hand, supplier, AP invoice) decide what an agent with `ebs_execute_sql` can change, always as the signed-in user. `APPS` is the application owner and cannot be locked down, so the controls are: grant `EXECUTE` on write packages only where the write tools are meant to be enabled, and do not enable `ebs_execute_sql` where that is not intended. A DBA can list what is granted with `SELECT table_name, privilege FROM dba_tab_privs WHERE grantee = 'APPS_AI' AND (table_name LIKE 'GE_EBS%' OR table_name LIKE 'XX_AI%');`.
 
 ## `xx_ai_attachment_pkg`: text and Base64 of attachments
 
