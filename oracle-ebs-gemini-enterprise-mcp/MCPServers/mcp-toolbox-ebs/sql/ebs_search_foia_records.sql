@@ -71,13 +71,21 @@ SELECT * FROM (
         papf.full_name AS party_name,
         'Title: ' || paaf.title || ' | Assignment: ' || paaf.assignment_number AS record_summary
     FROM params p
-    JOIN apps.per_all_people_f papf
-        ON TRUNC(SYSDATE) BETWEEN papf.effective_start_date AND papf.effective_end_date
-       AND (p.start_date IS NULL OR papf.creation_date >= TO_DATE(p.start_date, 'YYYY-MM-DD'))
+    JOIN (
+        SELECT * FROM (
+            SELECT p2.*, ROW_NUMBER() OVER (PARTITION BY p2.person_id ORDER BY p2.effective_end_date DESC) AS rn
+            FROM apps.per_all_people_f p2
+        ) WHERE rn = 1
+    ) papf
+        ON (p.start_date IS NULL OR papf.creation_date >= TO_DATE(p.start_date, 'YYYY-MM-DD'))
        AND (p.end_date IS NULL OR papf.creation_date <= TO_DATE(p.end_date, 'YYYY-MM-DD') + 1)
-    LEFT JOIN apps.per_all_assignments_f paaf
+    LEFT JOIN (
+        SELECT * FROM (
+            SELECT a2.*, ROW_NUMBER() OVER (PARTITION BY a2.person_id ORDER BY a2.primary_flag DESC NULLS LAST, a2.effective_end_date DESC) AS rn
+            FROM apps.per_all_assignments_f a2
+        ) WHERE rn = 1
+    ) paaf
         ON papf.person_id = paaf.person_id
-       AND TRUNC(SYSDATE) BETWEEN paaf.effective_start_date AND paaf.effective_end_date
     WHERE (p.query_keyword IS NULL
         OR UPPER(papf.full_name) LIKE UPPER('%' || p.query_keyword || '%')
         OR UPPER(papf.employee_number) LIKE UPPER('%' || p.query_keyword || '%'))

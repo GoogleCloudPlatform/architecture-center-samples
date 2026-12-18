@@ -28,9 +28,9 @@ SELECT
     TO_CHAR(ga.close_date, 'YYYY-MM-DD') AS close_date,
     CASE
         WHEN ga.start_date_active IS NOT NULL
-         AND NVL(TO_DATE(p.as_of_date, 'YYYY-MM-DD'), TRUNC(SYSDATE)) < ga.start_date_active THEN 'NOT_STARTED'
+         AND NVL(TO_DATE(p.as_of_date DEFAULT NULL ON CONVERSION ERROR, 'YYYY-MM-DD'), TRUNC(SYSDATE)) < ga.start_date_active THEN 'NOT_STARTED'
         WHEN ga.end_date_active IS NOT NULL
-         AND NVL(TO_DATE(p.as_of_date, 'YYYY-MM-DD'), TRUNC(SYSDATE)) > ga.end_date_active THEN 'PAST_END_DATE'
+         AND NVL(TO_DATE(p.as_of_date DEFAULT NULL ON CONVERSION ERROR, 'YYYY-MM-DD'), TRUNC(SYSDATE)) > ga.end_date_active THEN 'PAST_END_DATE'
         ELSE 'WITHIN_PERIOD'
     END AS period_status,
     ga.award_manager_id,

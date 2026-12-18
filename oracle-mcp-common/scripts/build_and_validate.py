@@ -178,7 +178,7 @@ def read_env_file(path):
     values = {}
     with open(path, encoding="utf-8") as f:
         for line in f:
-            m = re.match(r'\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*?)\s*$', line)
+            m = re.match(r'\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$', line)
             if m and not line.lstrip().startswith("#"):
                 v = m.group(2).strip()
                 if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
