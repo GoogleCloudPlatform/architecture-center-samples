@@ -24,7 +24,7 @@
 DECLARE
     l_n NUMBER;
 BEGIN
-    SELECT COUNT(*) INTO l_n FROM all_tables WHERE owner = 'APPS' AND table_name = 'XX_AI_USER_CONTEXT' FETCH FIRST 1 ROW ONLY;
+    SELECT COUNT(*) INTO l_n FROM all_tables WHERE owner = 'APPS' AND table_name = 'XX_AI_USER_CONTEXT';
     IF l_n = 0 THEN
         EXECUTE IMMEDIATE 'CREATE TABLE apps.xx_ai_user_context (
             email                  VARCHAR2(240) NOT NULL,
@@ -35,7 +35,7 @@ BEGIN
             CONSTRAINT xx_ai_user_context_pk PRIMARY KEY (email))';
     END IF;
 
-    SELECT COUNT(*) INTO l_n FROM all_tables WHERE owner = 'APPS' AND table_name = 'XX_GGLTOOLBOX$MCP_LOG' FETCH FIRST 1 ROW ONLY;
+    SELECT COUNT(*) INTO l_n FROM all_tables WHERE owner = 'APPS' AND table_name = 'XX_GGLTOOLBOX$MCP_LOG';
     IF l_n = 0 THEN
         EXECUTE IMMEDIATE 'CREATE TABLE apps.xx_ggltoolbox$mcp_log (
             log_date     DATE DEFAULT SYSDATE NOT NULL,
@@ -206,7 +206,7 @@ BEGIN
         apps.fnd_security_groups_vl fsg   -- Added Security Groups View
     WHERE 
         fu.user_id = apps.fnd_global.user_id
-        and fu.email_address = l_email_address
+        AND upper(fu.email_address) = upper(l_email_address)
         AND fr.responsibility_id = apps.fnd_global.resp_id
         AND fr.application_id = apps.fnd_global.resp_appl_id
         AND fa.application_id = apps.fnd_global.resp_appl_id
@@ -220,7 +220,7 @@ BEGIN
             
     END;
 
-    IF l_user_id != -1 and l_email_address = get_email() --session is initialised
+    IF l_user_id != -1 and upper(l_email_address) = upper(get_email()) --session is initialised
        AND coalesce(l_operating_unit,l_responsibility,l_application_short_name) is null --No arguments given
        AND NVL(p_reinitialize, 'N') <> 'Y'
     THEN
@@ -520,9 +520,7 @@ BEGIN
      WHERE (u.start_date IS NULL OR u.start_date <= SYSDATE)
        AND (u.end_date IS NULL OR u.end_date > SYSDATE)
        AND ( (INSTR(l_id, '@') > 0 AND UPPER(u.email_address) = UPPER(l_id))
-          OR (INSTR(l_id, '@') = 0 AND u.user_name = UPPER(l_id)) )
-    FETCH FIRST 1 ROW ONLY
-          ;
+          OR (INSTR(l_id, '@') = 0 AND u.user_name = UPPER(l_id)) );
     IF l_count = 0 THEN
         RAISE_APPLICATION_ERROR(-20011, 'No active EBS user for ' || SUBSTR(l_id, 1, 100));
     ELSIF l_count > 1 THEN

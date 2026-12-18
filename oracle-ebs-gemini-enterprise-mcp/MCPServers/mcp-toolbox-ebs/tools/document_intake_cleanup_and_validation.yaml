@@ -162,7 +162,7 @@ tools:
                AND UPPER(hp.party_name) LIKE UPPER('%' || TRIM(p.legal_name) || '%')))
       JOIN apps.hz_person_profiles hpp
           ON hp.party_id = hpp.party_id
-         AND SYSDATE BETWEEN hpp.effective_start_date AND NVL(hpp.effective_end_date, SYSDATE + 1)
+         AND TRUNC(SYSDATE) BETWEEN hpp.effective_start_date AND NVL(hpp.effective_end_date, TRUNC(SYSDATE))
       OUTER APPLY (
           SELECT s.party_site_id, s.location_id
           FROM apps.hz_party_sites s

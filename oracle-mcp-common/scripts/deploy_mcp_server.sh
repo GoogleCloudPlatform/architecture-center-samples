@@ -284,6 +284,7 @@ trap 'rm -f "${TMP_PF}"' EXIT
 
 command -v gcloud >/dev/null 2>&1 || die "gcloud CLI not found in PATH."
 command -v python3 >/dev/null 2>&1 || die "python3 not found in PATH."
+command -v curl >/dev/null 2>&1 || die "curl not found in PATH."
 
 # --- Load settings: command line > .env > derived/default ---
 from_env() {  # from_env VAR_NAME ENV_KEY CLI_NAME
@@ -732,27 +733,25 @@ ensure_db_secrets() {
             else
                 new_hash="$(printf '%s' "${SECRET_VALUE}" | shasum -a 256 | cut -d' ' -f1)"
             fi
-            cur_file="$(mktemp)"; chmod 600 "${cur_file}"
-            if gcloud secrets versions access latest --secret "${secret}" --project "${PROJECT}" >"${cur_file}" 2>/dev/null; then
+            local cur_val
+            if cur_val="$(gcloud secrets versions access latest --secret "${secret}" --project "${PROJECT}" 2>/dev/null)"; then
                 if command -v sha256sum >/dev/null 2>&1; then
-                    cur_hash="$(sha256sum <"${cur_file}" | cut -d' ' -f1)"
+                    cur_hash="$(printf '%s' "${cur_val}" | sha256sum | cut -d' ' -f1)"
                 else
-                    cur_hash="$(shasum -a 256 <"${cur_file}" | cut -d' ' -f1)"
+                    cur_hash="$(printf '%s' "${cur_val}" | shasum -a 256 | cut -d' ' -f1)"
                 fi
                 if [ "${cur_hash}" = "${new_hash}" ]; then
-                    rm -f "${cur_file}"
                     echo "     ⚠️  The new value of ${var} is IDENTICAL to the current version of ${secret}; no new version added."
                     SECRET_VALUE=""; continue
                 fi
                 # Same text but not the same bytes: only the trailing newline or whitespace differs
-                if [ "$(cat "${cur_file}")" = "${SECRET_VALUE}" ]; then
+                if [ "${cur_val}" = "${SECRET_VALUE}" ]; then
                     echo "     ⚠️  The current version of ${secret} differs from the new value only by a trailing newline or whitespace;" \
                          "the new version removes it (a stray newline in a credential is a classic cause of ORA-01017)."
                 fi
             else
                 echo "     ℹ️  Could not read the current version of ${secret} to compare (needs roles/secretmanager.secretAccessor); adding the new value."
             fi
-            rm -f "${cur_file}"
             confirm "${verb} secret '${secret}'?" || { echo "Secret not confirmed. Nothing was changed." >&2; exit 1; }
             printf '%s' "${SECRET_VALUE}" | gcloud secrets versions add "${secret}" --data-file=- --project "${PROJECT}" >/dev/null
             SECRETS_ROTATED=$((SECRETS_ROTATED + 1))

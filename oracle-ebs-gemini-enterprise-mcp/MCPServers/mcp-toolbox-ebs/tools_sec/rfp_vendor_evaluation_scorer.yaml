@@ -213,7 +213,7 @@ tools:
                   CASE WHEN UPPER(p.include_prices) = 'Y' THEN pbip.price END AS bid_currency_price,
                   TO_CHAR(pbip.promised_date, 'YYYY-MM-DD') AS promise_date,
                   pbip.note_to_auction_owner AS technical_response_summary,
-                  (SELECT LISTAGG(NVL(fdt.title, fd.file_name) || ' [document ' || fd.document_id || ']', '; ')
+                  (SELECT LISTAGG(NVL(fdt.title, fd.file_name) || ' [document ' || fd.document_id || ']', '; ' ON OVERFLOW TRUNCATE '...')
                               WITHIN GROUP (ORDER BY fad.seq_num)
                      FROM apps.fnd_attached_documents fad
                      JOIN apps.fnd_documents fd
@@ -225,7 +225,7 @@ tools:
                       AND fad.pk1_value = TO_CHAR(pbh.auction_header_id)
                       AND fad.pk2_value = TO_CHAR(pbh.bid_number)
                       AND fad.pk3_value = TO_CHAR(pbip.line_number)) AS line_attachments,
-                  (SELECT LISTAGG(NVL(fdt.title, fd.file_name) || ' [document ' || fd.document_id || ']', '; ')
+                  (SELECT LISTAGG(NVL(fdt.title, fd.file_name) || ' [document ' || fd.document_id || ']', '; ' ON OVERFLOW TRUNCATE '...')
                               WITHIN GROUP (ORDER BY fad.seq_num)
                      FROM apps.fnd_attached_documents fad
                      JOIN apps.fnd_documents fd
