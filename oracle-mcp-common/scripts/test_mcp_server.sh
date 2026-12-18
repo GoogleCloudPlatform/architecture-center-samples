@@ -151,6 +151,10 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+command -v gcloud >/dev/null 2>&1 || { echo "${RED}❌ Error: gcloud CLI not found in PATH.${NC}" >&2; exit 1; }
+command -v python3 >/dev/null 2>&1 || { echo "${RED}❌ Error: python3 not found in PATH.${NC}" >&2; exit 1; }
+command -v curl >/dev/null 2>&1 || { echo "${RED}❌ Error: curl not found in PATH.${NC}" >&2; exit 1; }
+
 # ------------------------------------------------------------------------------
 # Environment & Configuration Resolution
 # ------------------------------------------------------------------------------
@@ -362,6 +366,9 @@ if [ -z "${TOOL_NAME}" ] && [ "${LIST_ONLY}" = false ] && [ -z "${DETAIL_TOOL}" 
     elif [[ "${SERVICE_NAME}" == *"ps"* ]] || [[ "${SERVICE_NAME}" == *"peoplesoft"* ]]; then
         TOOL_NAME="ps_get_user_roles"
         [ -z "${ARGS_JSON}" ] && [ ${#CLI_ARGS[@]} -eq 0 ] && ARGS_JSON='{"user_id": "VP1"}'
+    elif [[ "${SERVICE_NAME}" == *"jde"* ]]; then
+        TOOL_NAME="jde_list_business_units"
+        [ -z "${ARGS_JSON}" ] && [ ${#CLI_ARGS[@]} -eq 0 ] && ARGS_JSON='{"name_pattern": "%"}'
     fi
 fi
 

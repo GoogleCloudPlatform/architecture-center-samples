@@ -57,7 +57,7 @@ except ImportError:  # only needed for --compile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sync_sql_to_yaml import (  # noqa: E402
     BASE_DIR, BIND_RE, DEFAULT_DIR, SOURCE_FILE, SYSTEMS, VALID_TYPES, SqlFileError, existing_systems, load_config,
-    system_dir, strip_literals_and_comments, sync_system,
+    mask_literals_and_comments, strip_literals_and_comments, sync_system, system_dir,
 )
 
 
@@ -165,7 +165,7 @@ END;"""
 PROC_SQL = ("SELECT COUNT(*) FROM all_procedures WHERE owner = UPPER(:o) AND object_name = UPPER(:p) "
             "AND procedure_name = UPPER(:r)")
 
-BLOCK_QUERY_RE = re.compile(r"\bOPEN\s+\w+\s+FOR\s+(.+?)\s*;\s*(?:--[^\n]*\n\s*)*(?:\w+\s*\.\s*\w+\s*\.\s*clear_session\b|DBMS_SQL\s*\.\s*RETURN_RESULT|END\s*;)", re.IGNORECASE | re.DOTALL)
+BLOCK_QUERY_RE = re.compile(r"\bOPEN\s+\w+\s+FOR\s+(.+?)\s*;\s*(?:\w+\s*\.\s*\w+\s*\.\s*clear_session\b|DBMS_SQL\s*\.\s*RETURN_RESULT|END\s*;)", re.IGNORECASE | re.DOTALL)
 BLOCK_CALL_RE = re.compile(r"\b([A-Za-z][\w$#]*)\s*\.\s*([A-Za-z][\w$#]*)\s*\.\s*([A-Za-z][\w$#]*)\s*\(")
 ENV_VAR_RE = re.compile(r"\$\{(\w+)(?::([^}]*))?\}")
 
@@ -244,11 +244,12 @@ def plan_checks(tools, env):
         if re.match(r"\s*(DECLARE|BEGIN)\b", code, re.IGNORECASE):
             for call in sorted(set(BLOCK_CALL_RE.findall(code))):
                 checks.append(("proc", name, call))
-            m = BLOCK_QUERY_RE.search(statement)
+            masked = mask_literals_and_comments(statement)
+            m = BLOCK_QUERY_RE.search(masked)
             if m and not re.match(r"\s*\(*\s*(SELECT|WITH)\b", m.group(1), re.IGNORECASE):
                 notes.append(f"{name}: the query is built from a bind variable at run time; only package names were checked")
             elif m:
-                checks.append(("parse", name, m.group(1)))
+                checks.append(("parse", name, statement[m.start(1):m.end(1)].strip()))
             else:
                 notes.append(f"{name}: PL/SQL block has no 'OPEN cursor FOR query;' that could be parsed; only package names were checked")
         else:
