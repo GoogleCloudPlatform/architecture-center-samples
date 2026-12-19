@@ -1,0 +1,3 @@
+Forgets the context chosen with ebs_change_my_context and returns the signed-in user to their default operating unit and responsibility. THIS CHANGES STATE: the stored choice is deleted.
+Returns one JSON text in column RESULT: {"STATUS":"SUCCESS",...} or {"STATUS":"ERROR","MESSAGE":"..."}. Check the result with ebs_get_my_context.
+Underlying package: APPS.XX_AI_SECURITY_PKG.RESET_CONTEXT.

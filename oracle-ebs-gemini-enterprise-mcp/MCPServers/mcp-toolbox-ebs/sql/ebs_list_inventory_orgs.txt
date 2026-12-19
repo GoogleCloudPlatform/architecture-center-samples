@@ -1,0 +1,3 @@
+Lists inventory organizations with their organization code, name and operating unit.
+Use this tool to find valid values for :location (location) of ebs_find_items, ebs_reserve_item, ebs_create_onhand, ebs_list_subinventories, ebs_get_onhand and ebs_list_reservations. The write tools only see organizations of the signed-in user's operating unit (see ebs_get_my_context).
+Underlying Tables: MTL_PARAMETERS, ORG_ORGANIZATION_DEFINITIONS, HR_OPERATING_UNITS.

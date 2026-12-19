@@ -1,0 +1,3 @@
+Lists the invoices already entered for a supplier (newest first, up to 50), optionally for one invoice number.
+Use this tool before ebs_create_ap_invoice to avoid a duplicate :invoice_num, and afterwards to confirm that the imported invoice exists (ebs_create_ap_invoice only submits an import). Rows still waiting or rejected in the interface are shown by ebs_get_invoice_import_status.
+Underlying Table: AP_INVOICES_ALL.

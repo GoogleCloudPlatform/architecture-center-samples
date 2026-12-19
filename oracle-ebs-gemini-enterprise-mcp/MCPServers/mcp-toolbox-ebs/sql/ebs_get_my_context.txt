@@ -1,0 +1,3 @@
+Shows the EBS context the signed-in user's tools run under: FND user, responsibility, application, operating unit (org_id) and, if set with ebs_change_my_context, the stored choice.
+Returns one JSON text in column RESULT. Call it before the transaction tools (ebs_reserve_item, ebs_create_onhand, ebs_create_supplier, ebs_create_ap_invoice), which only see data of this operating unit, and after ebs_change_my_context or ebs_reset_my_context to confirm the change.
+Underlying package: APPS.XX_AI_SECURITY_PKG.GET_SESSION_CONTEXT.
