@@ -1,0 +1,5 @@
+Enters a Payables invoice: inserts it into AP_INVOICES_INTERFACE / AP_INVOICE_LINES_INTERFACE and submits the Payables Open Interface Import concurrent program (APXIIMPT). THIS CHANGES DATA: rows are committed and a concurrent request is submitted under the signed-in user.
+Returns one JSON text in column RESULT: {"STATUS":"SUCCESS","MESSAGE":[{"REQUEST_ID":...},{"INVOICE_ID":...},{"INVOICE_LINE_ID":...},{"VENDOR_SITE_ID":...}]} or {"STATUS":"ERROR","MESSAGE":"..."}. SUCCESS means the import was submitted, not that the invoice was accepted.
+Find the inputs first: ebs_lookup_parties_and_vendors or ebs_create_supplier (vendor_id), ebs_list_supplier_sites (supplier_site) and ebs_list_supplier_invoices (is invoice_num already used?). Afterwards ebs_get_invoice_import_status shows PROCESSED or the rejection reason, and ebs_list_supplier_invoices shows the imported invoice.
+Operating unit, currency (USD) and invoice source are fixed inside the package. Do not retry blindly after an error.
+Underlying package: APPS.GE_EBS_MCP_TOOLS.CREATE_AP_INVOICE.

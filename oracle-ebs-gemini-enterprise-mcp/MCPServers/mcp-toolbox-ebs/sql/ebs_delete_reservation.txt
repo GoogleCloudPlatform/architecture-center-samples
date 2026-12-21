@@ -1,0 +1,4 @@
+Deletes an inventory reservation by ID (INV_RESERVATION_PUB.DELETE_RESERVATION). THIS CHANGES DATA: the deletion is committed under the signed-in user and cannot be undone by this tool.
+Returns one JSON text in column RESULT: {"STATUS":"SUCCESS","MESSAGE":"Reservation <id> deleted successfully."} or {"STATUS":"ERROR","MESSAGE":"..."}.
+Find :reservation_id with ebs_list_reservations (also to confirm the deletion).
+Underlying package: APPS.GE_EBS_MCP_TOOLS.DELETE_RESERVATION.
