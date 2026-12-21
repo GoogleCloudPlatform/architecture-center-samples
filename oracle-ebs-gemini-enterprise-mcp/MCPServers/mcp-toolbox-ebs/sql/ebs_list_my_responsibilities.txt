@@ -1,0 +1,3 @@
+Lists the active EBS responsibilities of the signed-in user, with the application each belongs to.
+Use this tool to find valid values for :responsibility (responsibility_name) and :application_short_name (application_short_name) of ebs_change_my_context. Only responsibilities listed here are accepted. The current choice is shown by ebs_get_my_context.
+Underlying Tables: FND_USER, FND_USER_RESP_GROUPS_DIRECT, FND_RESPONSIBILITY_VL, FND_APPLICATION_VL.
