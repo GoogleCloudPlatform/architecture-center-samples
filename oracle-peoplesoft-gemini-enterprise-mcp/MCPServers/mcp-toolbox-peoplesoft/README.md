@@ -1,10 +1,41 @@
 # Oracle PeopleSoft MCP Server (`mcp-toolbox-peoplesoft`) — Artifact Registry & Cloud Run Deployment Guide
 
-This directory contains the containerized **Oracle PeopleSoft FSCM 9.2 Model Context Protocol (MCP) Server** built on Google's **GenAI Toolbox for Databases (`genai-toolbox`)** and pre-configured with **20 Oracle PeopleSoft FSCM 9.2 MCP tools** (`tools.yaml`).
+This directory contains the containerized **Oracle PeopleSoft 9.2 Model Context Protocol (MCP) Server** built on Google's **GenAI Toolbox for Databases (`genai-toolbox`)**.
 
-## Key Capabilities
+## Choosing Between the Two Deployment Modes
 
-- **Pre-Configured Artifact Registry Image (`Dockerfile`):** Packages the official `genai-toolbox` runtime (`us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:latest`) together with the 20 parameterized Oracle PeopleSoft 9.2 tool definitions (`/app/tools.yaml`) into your project's own **Google Artifact Registry** repository (`peoplesoft-mcp-repo`).
+This directory supports two deployment modes depending on your security and operational requirements:
+
+1. **Quick-Start Single-File Deployment (`./deploy.sh` + `tools.yaml` — documented in Sections 1–5 below):**
+   - Packages the official `genai-toolbox` runtime (`1.16.0`) and the **20 baseline Oracle PeopleSoft tools** (`tools.yaml`) into a single container image in your project's **Google Artifact Registry** (`peoplesoft-mcp-repo`) via Cloud Build, backed by `PSFTScripts/ge_psft_mcp_tools.sql`.
+   - Best for rapid evaluation, single-file configuration, or self-contained Artifact Registry container builds.
+2. **Production-Hardened Modular Deployment (`../../oracle-mcp-common/scripts/deploy_mcp_server.sh` + `tools_sec/` or `tools_agent/` + `install/`):**
+   - Deploys **modular Oracle PeopleSoft tools** across 11 domain toolset YAML files (generated from `sql/*.sql` and `templates/plsql_wrapper.sql` via `oracle-mcp-common/scripts/build_and_validate.py`) mounted at runtime from a regional Cloud Storage bucket via Cloud Storage FUSE (`--config-folder`).
+   - Wraps every tool execution in a **fail-closed PL/SQL security block** (`SYSADM.XX_AI_SECURITY_PKG.init_user_session(:user_id)`) so pooled connections always verify the caller's PeopleSoft `OPRID` and session security context, and adds **Oracle Text `AUTO_FILTER` extraction** (`SYSADM.XX_AI_ATTACHMENT_PKG`) for multi-part binary PDF, Word, and RTF attachments (`install/README.md`).
+   - Supports two authentication variants:
+     - `tools_sec/` (`--variant sec`): MCP Toolbox cryptographically binds `:user_id` directly from the caller's verified Google OAuth ID token (`google-auth`).
+     - `tools_agent/` (`--variant agent`): `:user_id` is passed as a required parameter by a trusted upstream agent behind private Cloud Run IAM (`--no-allow-unauthenticated`).
+   - Commands (run from the repository root `architecture-center-samples/`):
+     ```bash
+     # 1. Initialize mcp-toolbox-peoplesoft/.env.<variant> and .env.database:
+     ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system peoplesoft --variant sec --init-env
+
+     # 2. Run preflight checks (and auto-remediate missing APIs, IAM, or Subnet Private Google Access):
+     ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system peoplesoft --variant sec --preflight --fix
+
+     # 3. Deploy to Cloud Run:
+     ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system peoplesoft --variant sec
+
+     # 4. Verify with the MCP test harness:
+     ./oracle-mcp-common/scripts/test_mcp_server.sh --system peoplesoft --variant sec --list-only
+
+     # 5. Regenerate tools/, tools_agent/, and tools_sec/ after editing sql/*.sql:
+     python3 oracle-mcp-common/scripts/build_and_validate.py --system peoplesoft --nocompile
+     ```
+
+## Key Capabilities (Quick-Start `./deploy.sh` + `tools.yaml`)
+
+- **Pre-Configured Artifact Registry Image (`Dockerfile`):** Packages the official `genai-toolbox` runtime (`us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:1.16.0`) together with the 20 parameterized Oracle PeopleSoft 9.2 tool definitions (`/app/tools.yaml`) into your project's own **Google Artifact Registry** repository (`peoplesoft-mcp-repo`).
 - **Zero Plaintext Credentials in `tools.yaml`:** `tools.yaml` uses native `genai-toolbox` environment variable substitution (`${PSFT_DB_CONNECTION_STRING}`, `${PSFT_DB_USER}`, `${PSFT_DB_PASSWORD}`), backed by **Google Cloud Secret Manager**.
 - **Direct VPC Egress to Oracle PeopleSoft 9.2 (`1521/tcp`):** Connects privately to your Oracle PeopleSoft 9.2 database tier (`EP92U055`) over your VPC network and subnet without exposing database ports to the public internet.
 
