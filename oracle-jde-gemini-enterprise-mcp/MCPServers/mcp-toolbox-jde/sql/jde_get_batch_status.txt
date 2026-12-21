@@ -1,0 +1,4 @@
+Shows JD Edwards batch headers (F0011 batch control), newest first, up to 50: batch type and number, status (Pending, Approved, Posting, Posted, In Use, Error), user, batch date, number of documents and the expected amount.
+Use this tool to follow what happens to a batch of staged transactions (jde_stage_*): the batch processor (for journal entries R09110Z, for vouchers R04110Z / R04110ZA) creates the real transactions, and the batch status shows whether it finished (Approved/Posted) or failed (Error). Use jde_list_staged_transactions for the rows of a Z-file themselves.
+amount_expected_raw has JDE's implied decimals (divide by 100 for a 2-decimal currency). batch_date is the date the batch was entered.
+Underlying Tables: F0011, F0005 (UDC 98/IT batch type and 98/IC batch status).
