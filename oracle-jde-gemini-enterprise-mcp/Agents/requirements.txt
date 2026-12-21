@@ -1,4 +1,4 @@
-google-adk==1.39.1
+google-adk==1.40.0
 google-genai
 google-cloud-aiplatform==1.165.1
 google-cloud-resource-manager
