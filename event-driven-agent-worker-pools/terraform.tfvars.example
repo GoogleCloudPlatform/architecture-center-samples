@@ -1,0 +1,102 @@
+# ===========================================================================
+# POC settings. Uncomment and edit what you need; anything commented uses the
+# default shown. Run `terraform apply` after changes.
+# ===========================================================================
+
+# --- Project and location --------------------------------------------------
+project_id = "YOUR_PROJECT_ID"
+region     = "us-central1"   # default for everything below unless overridden
+# name_prefix         = "agents"  # prefix for all resource names (2-16 chars)
+# labels              = { app = "agent-worker-pools", purpose = "poc" }
+# enable_apis         = true
+# deletion_protection = false  # true protects worker pools, CREMA, and Firestore from destroy
+
+# --- Model -----------------------------------------------------------------
+# model                = "gemini-3.8-flash"  # default for all agents
+# model_location       = "global"            # or a region, for data residency
+# model_retry_attempts = 5                   # client retries on transient 429/5xx errors
+# max_tasks            = 40                  # fan-out cap per job (cost guardrail)
+
+# --- Use case --------------------------------------------------------------
+# use_case = "contract_review"   # package under app/usecases/ with the agents and prompts
+
+
+# --- Model Armor (optional) ------------------------------------------------
+# enable_model_armor               = false # screens uploaded documents before any agent reads them (any model_location)
+# model_armor_inline_screening    = false   # also screen every Gemini call; needs a REGIONAL model_location
+#                                           # (not global/us/eu). Gemini 3.8 Flash is global/us/eu only.
+# model_armor_location             = null                # defaults to the worker pool region
+# model_armor_enforcement          = "INSPECT_AND_BLOCK" # or INSPECT_ONLY
+# model_armor_confidence_level     = "MEDIUM_AND_ABOVE"  # LOW_AND_ABOVE, MEDIUM_AND_ABOVE, HIGH
+# model_armor_rai_filters          = ["DANGEROUS", "HARASSMENT", "HATE_SPEECH", "SEXUALLY_EXPLICIT"]
+# model_armor_manage_floor_setting = true                # false if your org manages floor settings
+# --- Agents: one worker pool each (instance size, scaling, model) ------------
+# All three keys are required if you set this; omitted fields use defaults
+# (min 0, max 5, 4 messages/instance, concurrency 4, cpu "1", memory "1Gi", model = var.model,
+# model_location = var.model_location). Check the model's locations: Gemini 3.8 Flash is global/us/eu;
+# Gemini 3.1 Pro Preview is "gemini-3.1-pro-preview" on global only.
+# agents = {
+#   coordinator = { min_instances = 0, max_instances = 2,  messages_per_instance = 1, concurrency = 2, cpu = "1", memory = "1Gi" }
+#   specialist  = { min_instances = 0, max_instances = 10, messages_per_instance = 4, concurrency = 4, cpu = "1", memory = "1Gi" }
+#   evaluator   = { min_instances = 0, max_instances = 5,  messages_per_instance = 4, concurrency = 4, cpu = "1", memory = "1Gi", model = "gemini-3.1-pro-preview", model_location = "global" }
+# }
+# max_lease_seconds  = 3600   # max time one agent run keeps a message leased
+# worker_pool_region = null   # defaults to region
+
+# Optional Direct VPC egress for the worker pools (for private tools or APIs):
+# vpc_network    = "projects/YOUR_PROJECT_ID/global/networks/default"
+# vpc_subnetwork = "projects/YOUR_PROJECT_ID/regions/us-central1/subnetworks/default"
+# vpc_egress     = "PRIVATE_RANGES_ONLY"   # or ALL_TRAFFIC
+
+# --- Autoscaling (CREMA) ---------------------------------------------------
+# enable_crema           = true   # false: pools run min_instances (set >= 1)
+# crema_image            = "us-central1-docker.pkg.dev/cloud-run-oss-images/crema-v1/autoscaler:1.2"
+# crema_base_image       = "us-central1-docker.pkg.dev/serverless-runtimes/google-24/runtimes/java25"
+# crema_cpu              = "1"
+# crema_memory           = "512Mi"
+# crema_ingress          = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+# crema_polling_interval = 15
+# crema_output_metrics   = true
+# crema_config_version   = "1"    # bump after changing `agents` so CREMA reloads
+# iam_propagation_wait   = "45s"
+
+# --- Pub/Sub -----------------------------------------------------------------
+# handle_dead_letters        = true      # evaluator records dead-lettered tasks as failed so jobs still complete
+# max_delivery_attempts      = 10        # then the message goes to the DLQ (5-100); scale-in redeliveries count too
+# ack_deadline_seconds       = 600
+# retry_minimum_backoff      = "10s"
+# retry_maximum_backoff      = "600s"
+# message_retention_duration = "604800s" # 7 days
+# dlq_retention_duration     = "604800s"
+
+# --- Cloud Storage -----------------------------------------------------------
+# bucket_location       = null         # defaults to region; also accepts dual/multi-region (e.g. "EU")
+# inbox_bucket_name     = null         # default <project_id>-<name_prefix>-inbox
+# outbox_bucket_name    = null         # default <project_id>-<name_prefix>-outbox
+# knowledge_bucket_name = null         # default <project_id>-<name_prefix>-knowledge
+# work_bucket_name      = null         # default <project_id>-<name_prefix>-work (claim-check task inputs)
+# knowledge_base_dir    = null   # default knowledge-base/<use_case>; uploaded by Terraform
+# storage_class         = "STANDARD"   # NEARLINE, COLDLINE, ARCHIVE
+# inbox_object_prefix   = null         # e.g. "incoming/": only these uploads start a job
+# bucket_retention_days = null         # auto-delete files after N days
+# bucket_force_destroy  = true
+
+# --- Monitoring and alerts ---------------------------------------------------
+# A Cloud Monitoring dashboard and a log-based metric are always created.
+# enable_tracing              = true   # Cloud Trace: per-task spans with ADK agent, Gemini, and tool spans
+# enable_alerts               = false
+# alert_notification_channels = []     # ["projects/<project>/notificationChannels/<id>"]
+# alert_backlog_age_seconds   = 1800
+
+# --- Firestore ---------------------------------------------------------------
+# firestore_database_id = "agent-tasks"
+# firestore_database_unique_suffix = true   # adds a timestamp, so destroy + apply never hits a reserved ID
+# firestore_location    = null         # defaults to region; or nam5, eur3
+# job_retention_days    = null         # auto-delete jobs and tasks via Firestore TTL after N days
+
+# --- Image build -------------------------------------------------------------
+# app_image                   = null         # set to skip the Cloud Build step
+# artifact_repo_id            = "agent-worker-pools"
+# artifact_location           = null         # defaults to region
+# cloud_build_service_account = null         # default: Compute Engine default SA
+# grant_cloud_build_roles     = true

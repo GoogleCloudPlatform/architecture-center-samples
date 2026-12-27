@@ -1,0 +1,95 @@
+"""Unit tests for the contract review use case. Run: python3 -m unittest discover -s app/tests"""
+
+import io
+import pathlib
+import sys
+import unittest
+import zipfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "app"))
+
+from usecases import contract_review  # noqa: E402  (no Google Cloud imports)
+from usecases.contract_review import logic, playbook  # noqa: E402
+
+SAMPLE_ZIP = ROOT / "samples" / "contract_review" / "cymbal-robotics-contracts.zip"
+
+
+class UnpackTest(unittest.TestCase):
+    def test_sample_zip_has_six_contracts(self):
+        contracts = logic.unpack(SAMPLE_ZIP.read_bytes(), "application/zip", "set.zip")
+        self.assertEqual(len(contracts), 6)
+        self.assertTrue(all(c["text"] for c in contracts))
+
+    def test_zip_skips_hidden_dirs_and_other_files(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("a.md", "Contract A")
+            z.writestr("__MACOSX/._a.md", "junk")
+            z.writestr(".hidden.md", "junk")
+            z.writestr("image.png", b"\x89PNG")
+            z.writestr("folder/b.txt", "Contract B")
+        names = [c["name"] for c in logic.unpack(buf.getvalue(), "application/zip", "x.zip")]
+        self.assertEqual(names, ["a.md", "b.txt"])
+
+    def test_single_file_is_one_contract(self):
+        out = logic.unpack(b"Some contract", "text/markdown", "path/nda.md")
+        self.assertEqual(out, [{"name": "nda.md", "text": "Some contract"}])
+
+    def test_screening_documents_splits_zip(self):
+        docs = contract_review.screening_documents(SAMPLE_ZIP.read_bytes(), "application/zip", "s.zip")
+        self.assertEqual(len(docs), 6)
+        self.assertTrue(all(m == "text/plain" for _, m in docs))
+
+
+class VerificationTest(unittest.TestCase):
+    TEXT = "4.1 If Supplier undergoes a change of control,\n  Customer may terminate immediately."
+
+    def test_quote_found_ignores_whitespace_and_case(self):
+        self.assertTrue(logic.quote_found("if supplier undergoes a CHANGE of control, customer", self.TEXT))
+        self.assertFalse(logic.quote_found("Customer may terminate with 90 days' notice", self.TEXT))
+        self.assertFalse(logic.quote_found("", self.TEXT))
+
+    def test_unverified_quotes(self):
+        findings = [
+            {"clause_type": "change-of-control", "risk": "high", "quote": "Customer may terminate immediately."},
+            {"clause_type": "termination", "risk": "medium", "quote": "invented text"},
+            {"clause_type": "limitation-of-liability", "risk": "high", "absent": True, "quote": ""},
+            {"clause_type": "governing-law", "risk": "none", "quote": ""},
+        ]
+        self.assertEqual(logic.unverified_quotes(findings, self.TEXT), ["termination"])
+
+    def test_overall_risk(self):
+        self.assertEqual(logic.overall_risk([{"risk": "low"}, {"risk": "high"}]), "high")
+        self.assertEqual(logic.overall_risk([]), "none")
+
+
+class ReportTest(unittest.TestCase):
+    def test_render_report(self):
+        md = logic.render_report({"id": "job1", "source_name": "set.zip"}, [
+            {"id": "t001", "label": "a.md", "verdict": "needs_review",
+             "issues": ["High-risk findings require lawyer confirmation."],
+             "result": {"contract_type": "Customer agreement", "overall_risk": "high", "summary": "S",
+                        "findings": [{"clause_type": "change-of-control", "risk": "high",
+                                      "section": "4.1", "quote": "Q", "explanation": "E"}]}},
+            {"id": "t002", "label": "b.md", "verdict": "approved",
+             "result": {"contract_type": "NDA", "overall_risk": "low", "summary": "S2", "findings": []}},
+        ])
+        self.assertIn("Contracts reviewed: 2", md)
+        self.assertIn("Findings: 1 high, 0 medium, 0 low", md)
+        self.assertIn("| a.md | Customer agreement | high | 1 | 0 | NEEDS LAWYER REVIEW |", md)
+        self.assertIn("> Q", md)
+
+
+class LabelTest(unittest.TestCase):
+    def test_label_is_the_file_name(self):
+        self.assertEqual(contract_review.label({"name": "nda.md", "text": "..."}), "nda.md")
+
+
+class PlaybookTest(unittest.TestCase):
+    def test_playbook_has_ten_clause_types(self):
+        self.assertEqual(len(playbook.docs()), 10)
+        self.assertIn("change-of-control", playbook.docs())
+
+if __name__ == "__main__":
+    unittest.main()

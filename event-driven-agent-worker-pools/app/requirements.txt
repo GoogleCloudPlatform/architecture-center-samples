@@ -1,0 +1,10 @@
+google-adk>=1.10.0
+# MCP client, needed for the Cloud Storage remote MCP server (an optional ADK dependency).
+mcp>=1.10.0
+google-genai>=1.0.0
+google-cloud-pubsub>=2.27.0
+google-cloud-firestore>=2.16.0
+google-cloud-storage>=2.16.0
+pydantic>=2.0
+opentelemetry-sdk>=1.27.0
+opentelemetry-exporter-gcp-trace>=1.7.0
