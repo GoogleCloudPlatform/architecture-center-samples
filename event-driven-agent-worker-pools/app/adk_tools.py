@@ -31,6 +31,8 @@ def using_mcp() -> bool:
 def knowledge_location() -> tuple:
     """Returns (bucket, prefix) of the knowledge base, for example ("kb-bucket", "contract_review/")."""
     bucket, _, prefix = KNOWLEDGE_BASE_URI.removeprefix("gs://").partition("/")
+    if prefix and not prefix.endswith("/"):
+        prefix += "/"
     return bucket, prefix
 
 

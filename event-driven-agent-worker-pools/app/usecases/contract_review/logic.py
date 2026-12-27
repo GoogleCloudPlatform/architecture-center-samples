@@ -33,6 +33,8 @@ def unpack(content: bytes, mime: str, name: str) -> list:
 
 
 def _normalize(text: str) -> str:
+    if not isinstance(text, str):
+        return ""
     return WS_RE.sub(" ", text.replace("\u201c", '"').replace("\u201d", '"')
                      .replace("\u2019", "'")).strip().lower()
 

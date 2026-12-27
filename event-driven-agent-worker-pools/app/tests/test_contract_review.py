@@ -49,6 +49,8 @@ class VerificationTest(unittest.TestCase):
         self.assertTrue(logic.quote_found("if supplier undergoes a CHANGE of control, customer", self.TEXT))
         self.assertFalse(logic.quote_found("Customer may terminate with 90 days' notice", self.TEXT))
         self.assertFalse(logic.quote_found("", self.TEXT))
+        self.assertFalse(logic.quote_found(None, self.TEXT))
+        self.assertFalse(logic.quote_found(123, self.TEXT))
 
     def test_unverified_quotes(self):
         findings = [

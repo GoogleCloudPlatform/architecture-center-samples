@@ -35,6 +35,15 @@ class AdkToolsTest(unittest.TestCase):
         self.assertEqual(tools.knowledge_location(), ("kb-bucket", "contract_review/"))
         self.assertEqual(tools.READ_ONLY_TOOLS, ["list_objects", "read_object"])
 
+    def test_knowledge_location_adds_trailing_slash(self):
+        tools = load({"STORAGE_MCP_URL": "https://storage.googleapis.com/storage/mcp",
+                      "KNOWLEDGE_BASE_URI": "gs://kb-bucket/contract_review"})
+        self.assertEqual(tools.knowledge_location(), ("kb-bucket", "contract_review/"))
+
+        root_tools = load({"STORAGE_MCP_URL": "https://storage.googleapis.com/storage/mcp",
+                           "KNOWLEDGE_BASE_URI": "gs://kb-bucket"})
+        self.assertEqual(root_tools.knowledge_location(), ("kb-bucket", ""))
+
 
 if __name__ == "__main__":
     unittest.main()
