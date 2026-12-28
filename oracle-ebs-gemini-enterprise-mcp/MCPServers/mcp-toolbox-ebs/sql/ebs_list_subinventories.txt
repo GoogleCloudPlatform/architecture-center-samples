@@ -1,0 +1,3 @@
+Lists the active subinventories (storage areas) of an inventory organization and whether they are reservable.
+Use this tool to find valid values for :sub_inventory (sub_inventory) of ebs_reserve_item and ebs_create_onhand; the default is 'Stores'.
+Underlying Tables: MTL_SECONDARY_INVENTORIES, MTL_PARAMETERS.

@@ -1,0 +1,4 @@
+Creates on-hand stock for an item with an Oracle Inventory Miscellaneous Receipt (writes MTL_TRANSACTIONS_INTERFACE and processes it at once through INV_TXN_MANAGER_PUB). THIS CHANGES DATA: it commits a stock transaction under the signed-in user.
+Returns one JSON text in column RESULT: {"STATUS":"SUCCESS",...} or {"STATUS":"ERROR","MESSAGE":"..."}.
+Find the inputs first: ebs_find_items (item and location) and ebs_list_subinventories (sub_inventory); ebs_get_onhand confirms the new stock afterwards. Use for test or demo stock; the distribution account is fixed inside the package. Do not retry blindly after an error.
+Underlying package: APPS.GE_EBS_MCP_TOOLS.CREATE_ONHAND.

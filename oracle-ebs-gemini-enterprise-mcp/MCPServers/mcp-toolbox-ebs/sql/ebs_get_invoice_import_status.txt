@@ -1,0 +1,3 @@
+Shows what happened to an invoice submitted by ebs_create_ap_invoice: the status of its interface row and the reasons it was rejected, if any.
+interface_status PROCESSED means it was imported (then it is in ebs_list_supplier_invoices; imported rows are normally purged from the interface). REJECTED with a reject_lookup_code (e.g. INVALID SUPPLIER SITE) explains why the import failed. NULL or PENDING means the concurrent request (request_id) has not run yet, so try again later. No rows means the invoice is already imported or was never submitted.
+Underlying Tables: AP_INVOICES_INTERFACE, AP_INTERFACE_REJECTIONS.

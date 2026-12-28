@@ -150,11 +150,16 @@ sqlplus apps/<APPS_PASSWORD>@<EBS_HOST>:1521/<EBS_SID> @create_v2_reports_via_or
 
 ### 5.3 Step 2: Choose Your Deployment Path
 
-We support three streamlined deployment paths depending on your architecture:
+We support two MCP Toolbox architectures and four deployment options depending on your security and operational requirements:
 
-#### Option A: 1-Command Artifact Registry + Cloud Run Deployment (Recommended for BYO-MCP in Gemini Enterprise)
+| Architecture | Tool Catalog | Database Security & Attachments | Configuration Storage | Deployment Script |
+| :--- | :--- | :--- | :--- | :--- |
+| **Baseline Single-File (`tools.yaml`)** | 21 baseline tools (`tools.yaml`) | Session-level `ebs_init` (`APPS.GE_EBS_MCP_TOOLS`) + SQL text attachments | Packaged into custom Artifact Registry image (`Dockerfile`) + Secret Manager | `MCPServers/mcp-toolbox-ebs/deploy.sh` *(Option A)* or Terraform *(Option C)* |
+| **Hardened Modular Toolsets (`tools_sec/` & `tools_agent/`)** | 45 modular tools across 11 domain toolsets (generated from `sql/*.sql` via `oracle-mcp-common/scripts/build_and_validate.py`) | **Fail-closed per-call PL/SQL wrapper** (`APPS.XX_AI_SECURITY_PKG.init_user_session(:user_id)`) + **Oracle Text binary attachment filter** (`APPS.XX_AI_ATTACHMENT_PKG` for PDF/Word/RTF) | Mounted from Cloud Storage FUSE (`gs://<bucket>/<service>/tools/`) with per-variable Secret Manager credentials | `oracle-mcp-common/scripts/deploy_mcp_server.sh --system ebs --variant {sec\|agent}` *(Option D)* |
 
-Use this path when you want to deploy the **21-tool Oracle EBS MCP Server** into your GCP project and connect it directly to Gemini Enterprise.
+#### Option A: 1-Command Artifact Registry + Cloud Run Deployment (`deploy.sh` + `tools.yaml` — Quick-Start / Single-File)
+
+Use this path when you want a self-contained Artifact Registry container build with the **21-tool baseline `tools.yaml`**.
 
 1. **Create or verify your Cloud Run Runtime Service Account:**
    ```bash
@@ -226,6 +231,43 @@ make set_config_mcp_servers
 make plan_mcp_server PROJECT_ID=your-gcp-project-id REGION=us-central1
 make deploy_mcp_server PROJECT_ID=your-gcp-project-id REGION=us-central1
 ```
+
+#### Option D: Hardened Modular Toolset Deployment (`oracle-mcp-common/scripts/deploy_mcp_server.sh` + `tools_sec/` / `tools_agent/`)
+
+Use this path when you want **per-call fail-closed database security** (`APPS.XX_AI_SECURITY_PKG`), **verified Google OAuth token binding** (`tools_sec/`) or **private agent-verified identity** (`tools_agent/`), **Oracle Text PDF/Word attachment extraction** (`APPS.XX_AI_ATTACHMENT_PKG`), and **45 modular domain tools** mounted via Cloud Storage FUSE.
+
+1. **Install the hardened PL/SQL packages in Oracle EBS (`MCPServers/mcp-toolbox-ebs/install/`):**
+   See [MCPServers/mcp-toolbox-ebs/install/README.md](MCPServers/mcp-toolbox-ebs/install/README.md) for full DBA instructions:
+   ```sql
+   -- Connected as APPS in SQL*Plus or SQLcl:
+   @MCPServers/mcp-toolbox-ebs/install/xx_ai_security_pkg.sql
+   @MCPServers/mcp-toolbox-ebs/install/xx_ai_attachment_pkg.sql
+   ```
+2. **Initialize your isolated environment file and run preflight validation (from the repository root):**
+   - Use `--variant sec` (`tools_sec/`) when callers send a Google OAuth ID token validated directly by MCP Toolbox (`google-auth`).
+   - Use `--variant agent` (`tools_agent/`) when deploying behind a private Cloud Run service invoked exclusively by an upstream agent that verifies the user's token and passes `user_id`.
+   ```bash
+   # From the repository root (architecture-center-samples/):
+   ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system ebs --variant sec --init-env
+   ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system ebs --variant sec --preflight --fix
+   ```
+3. **Deploy, test, or tear down the hardened MCP Server:**
+   ```bash
+   # Deploy to Cloud Run (syncs tools_sec/ to GCS FUSE and binds Secret Manager credentials):
+   ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system ebs --variant sec
+
+   # Run end-to-end health, MCP handshake, 45-tool discovery, and execution tests:
+   ./oracle-mcp-common/scripts/test_mcp_server.sh --system ebs --variant sec --list-only
+
+   # Tear down the Cloud Run service, its secrets, and its GCS config folder when no longer needed:
+   ./oracle-mcp-common/scripts/destroy_mcp_server.sh --system ebs --variant sec --check
+   ```
+4. **(Optional) Regenerating the Modular YAML Toolsets from SQL Source (`MCPServers/mcp-toolbox-ebs/sql/`):**
+   The SQL statements in `MCPServers/mcp-toolbox-ebs/sql/*.sql` and the PL/SQL security wrapper in `MCPServers/mcp-toolbox-ebs/templates/plsql_wrapper.sql` are compiled into `tools/`, `tools_agent/`, and `tools_sec/` using:
+   ```bash
+   python3 oracle-mcp-common/scripts/sync_sql_to_yaml.py --system ebs
+   python3 oracle-mcp-common/scripts/build_and_validate.py --system ebs --nocompile
+   ```
 
 ### 5.4 Step 3: Verify Deployment & Register with Gemini Enterprise
 

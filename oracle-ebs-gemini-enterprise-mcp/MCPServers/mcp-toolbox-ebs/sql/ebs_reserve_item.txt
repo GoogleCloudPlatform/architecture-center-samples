@@ -1,0 +1,4 @@
+Creates a manual inventory reservation (Oracle Inventory API INV_RESERVATION_PUB.CREATE_RESERVATION) for an item. THIS CHANGES DATA: it commits a reservation under the signed-in user.
+Returns one JSON text in column RESULT: {"STATUS":"SUCCESS","MESSAGE":[{"RESERVATION_ID":...},{"QUANTITY_RESERVED":...}]} or {"STATUS":"ERROR","MESSAGE":"..."}. Keep the RESERVATION_ID: ebs_delete_reservation needs it.
+Find the inputs first: ebs_get_my_context (whose operating unit is used), ebs_find_items (item and location; the item must be reservable), ebs_list_subinventories (sub_inventory) and ebs_get_onhand (is enough available?). Afterwards ebs_list_reservations confirms it. Do not retry blindly after an error, because the call may already have succeeded.
+Underlying package: APPS.GE_EBS_MCP_TOOLS.RESERVE_ITEM.

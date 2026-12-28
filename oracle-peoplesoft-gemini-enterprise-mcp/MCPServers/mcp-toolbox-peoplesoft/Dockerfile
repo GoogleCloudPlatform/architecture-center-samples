@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-FROM us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:latest
+FROM us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:1.16.0
 
 # Bake the 20 parameterized Oracle PeopleSoft 9.2 MCP tool definitions into the image.
 # Runtime credentials (${PSFT_DB_CONNECTION_STRING}, ${PSFT_DB_USER}, ${PSFT_DB_PASSWORD})

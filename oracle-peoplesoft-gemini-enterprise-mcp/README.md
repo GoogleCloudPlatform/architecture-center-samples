@@ -146,11 +146,16 @@ sqlplus SYSADM/<SYSADM_PASSWORD>@<PSFT_HOST>:1521/EP92U055 @install_gov_public_s
 
 ### 5.3 Step 2: Choose Your Deployment Path
 
-We support three streamlined deployment paths depending on your architecture:
+We support two MCP Toolbox architectures and four deployment options depending on your security and operational requirements:
 
-#### Option A: 1-Command Artifact Registry + Cloud Run Deployment (Recommended for BYO-MCP in Gemini Enterprise)
+| Architecture | Tool Catalog | Database Security & Attachments | Configuration Storage | Deployment Script |
+| :--- | :--- | :--- | :--- | :--- |
+| **Baseline Single-File (`tools.yaml`)** | 20 baseline tools (`tools.yaml`) | Session-level `psft_init` (`SYSADM.GE_PSFT_MCP_TOOLS`) + SQL text attachments | Packaged into custom Artifact Registry image (`Dockerfile`) + Secret Manager | `MCPServers/mcp-toolbox-peoplesoft/deploy.sh` *(Option A)* or Terraform *(Option C)* |
+| **Hardened Modular Toolsets (`tools_sec/` & `tools_agent/`)** | 22 modular tools across 11 domain toolsets (generated from `sql/*.sql` via `oracle-mcp-common/scripts/build_and_validate.py`) | **Fail-closed per-call PL/SQL wrapper** (`SYSADM.XX_AI_SECURITY_PKG.init_user_session(:user_id)`) + **Oracle Text binary attachment filter** (`SYSADM.XX_AI_ATTACHMENT_PKG` for PDF/Word/RTF) + batch staging (`SYSADM.XX_AI_STAGING_PKG`) | Mounted from Cloud Storage FUSE (`gs://<bucket>/<service>/tools/`) with per-variable Secret Manager credentials | `oracle-mcp-common/scripts/deploy_mcp_server.sh --system peoplesoft --variant {sec\|agent}` *(Option D)* |
 
-Use this path when you want to deploy the **20-tool Oracle PeopleSoft MCP Server** into your GCP project and connect it directly to Gemini Enterprise.
+#### Option A: 1-Command Artifact Registry + Cloud Run Deployment (`deploy.sh` + `tools.yaml` — Quick-Start / Single-File)
+
+Use this path when you want a self-contained Artifact Registry container build with the **20-tool baseline `tools.yaml`**.
 
 1. **Create or verify your Cloud Run Runtime Service Account:**
    ```bash
@@ -222,6 +227,42 @@ make set_config_mcp_servers
 make plan_mcp_server PROJECT_ID=your-gcp-project-id REGION=us-central1
 make deploy_mcp_server PROJECT_ID=your-gcp-project-id REGION=us-central1
 ```
+
+#### Option D: Hardened Modular Toolset Deployment (`oracle-mcp-common/scripts/deploy_mcp_server.sh` + `tools_sec/` / `tools_agent/`)
+
+Use this path when you want **per-call fail-closed database security** (`SYSADM.XX_AI_SECURITY_PKG`), **verified Google OAuth token binding** (`tools_sec/`) or **private agent-verified identity** (`tools_agent/`), **Oracle Text PDF/Word attachment extraction** (`SYSADM.XX_AI_ATTACHMENT_PKG`), and **modular domain toolsets** mounted via Cloud Storage FUSE.
+
+1. **Install the hardened PL/SQL packages in Oracle PeopleSoft (`MCPServers/mcp-toolbox-peoplesoft/install/`):**
+   See [MCPServers/mcp-toolbox-peoplesoft/install/README.md](MCPServers/mcp-toolbox-peoplesoft/install/README.md) for full DBA instructions:
+   ```sql
+   -- Connected as SYSADM in SQL*Plus or SQLcl:
+   @MCPServers/mcp-toolbox-peoplesoft/install/xx_ai_security_pkg.sql
+   @MCPServers/mcp-toolbox-peoplesoft/install/xx_ai_attachment_pkg.sql
+   ```
+2. **Initialize your isolated environment file and run preflight validation (from the repository root):**
+   - Use `--variant sec` (`tools_sec/`) when callers send a Google OAuth ID token validated directly by MCP Toolbox (`google-auth`).
+   - Use `--variant agent` (`tools_agent/`) when deploying behind a private Cloud Run service invoked exclusively by an upstream agent that verifies the user's token and passes `user_id`.
+   ```bash
+   # From the repository root (architecture-center-samples/):
+   ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system peoplesoft --variant sec --init-env
+   ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system peoplesoft --variant sec --preflight --fix
+   ```
+3. **Deploy, test, or tear down the hardened MCP Server:**
+   ```bash
+   # Deploy to Cloud Run (syncs tools_sec/ to GCS FUSE and binds Secret Manager credentials):
+   ./oracle-mcp-common/scripts/deploy_mcp_server.sh --system peoplesoft --variant sec
+
+   # Run end-to-end health, MCP handshake, tool discovery, and execution tests:
+   ./oracle-mcp-common/scripts/test_mcp_server.sh --system peoplesoft --variant sec --list-only
+
+   # Tear down the Cloud Run service, its secrets, and its GCS config folder when no longer needed:
+   ./oracle-mcp-common/scripts/destroy_mcp_server.sh --system peoplesoft --variant sec --check
+   ```
+4. **(Optional) Regenerating the Modular YAML Toolsets from SQL Source (`MCPServers/mcp-toolbox-peoplesoft/sql/`):**
+   ```bash
+   python3 oracle-mcp-common/scripts/sync_sql_to_yaml.py --system peoplesoft
+   python3 oracle-mcp-common/scripts/build_and_validate.py --system peoplesoft --nocompile
+   ```
 
 ### 5.4 Step 3: Verify Deployment & Register with Gemini Enterprise
 

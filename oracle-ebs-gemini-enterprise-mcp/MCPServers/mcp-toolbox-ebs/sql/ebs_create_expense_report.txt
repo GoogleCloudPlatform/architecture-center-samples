@@ -1,0 +1,6 @@
+DISABLED: APPS.GE_EBS_MCP_TOOLS.CREATE_EXPENSE_REPORT is optional; remove this line once EBSScripts/ge_ebs_mcp_tools.plb is installed with create_expense_report.
+Creates, submits and enqueues an employee travel expense report in Oracle Internet Expenses from chat text or an uploaded expense form or receipt. THIS CHANGES DATA: the report is committed under the signed-in user and appears in Expenses Audit with its GL distributions, workflow state PENDMGR and audit rule tag PAPERLESS_AUDIT. The receipt OCR text, when given, is attached to the report header (FND_WEBATTCH).
+Uses the official Oracle APIs (AP_WEB_DB_EXPRPT_PKG, AP_EXPENSE_REPORT_HEADERS_PKG, AP_WEB_DB_EXPLINE_PKG, AP_WEB_DB_EXPDIST_PKG, AP_WEB_EXPENSE_WF, AP_WEB_AUDIT_PROCESS, AP_WEB_AUDIT_QUEUE_UTILS) through the package function.
+Returns one JSON text in column RESULT; read its STATUS (SUCCESS or ERROR) before telling the user the report exists. Do not retry blindly after an error, because the call may already have succeeded; ebs_list_expense_reports shows whether the report_number is already there.
+Find the inputs first: ebs_lookup_employees (employee_id) and ebs_list_lookup_values (expense categories).
+Underlying package: APPS.GE_EBS_MCP_TOOLS.CREATE_EXPENSE_REPORT (EBSScripts/ge_ebs_mcp_tools.plb).

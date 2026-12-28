@@ -1,0 +1,3 @@
+Lists the sites of a supplier with their code, operating unit, purchasing/pay flags and inactive date.
+Use this tool to find valid values for :supplier_site (vendor_site_code, or part of it) of ebs_create_ap_invoice. Invoices need a site with pay_site_flag = 'Y' that is not inactive. If the supplier has no pay site, ebs_create_ap_invoice creates a default one ('Gemini default site for <vendor_id>'). No rows means the supplier has no sites yet.
+Underlying Tables: AP_SUPPLIER_SITES_ALL, HR_OPERATING_UNITS.

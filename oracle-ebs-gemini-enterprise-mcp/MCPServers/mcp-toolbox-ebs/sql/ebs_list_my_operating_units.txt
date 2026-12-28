@@ -1,0 +1,3 @@
+Lists the operating units the signed-in user can work in, each with the responsibility that gives access to it (the "MO: Operating Unit" profile of that responsibility).
+Use this tool to find valid values for :operating_unit (operating_unit_name) of ebs_change_my_context, and pick the :responsibility from the same row so the two fit together. Responsibilities that reach their operating units through an MO security profile instead of the operating-unit profile are not listed here; EBS still refuses an operating unit the user cannot access when ebs_change_my_context is called.
+Underlying Tables: FND_USER, FND_USER_RESP_GROUPS_DIRECT, FND_RESPONSIBILITY_VL, FND_APPLICATION_VL, FND_PROFILE_OPTION_VALUES, FND_PROFILE_OPTIONS, HR_OPERATING_UNITS.

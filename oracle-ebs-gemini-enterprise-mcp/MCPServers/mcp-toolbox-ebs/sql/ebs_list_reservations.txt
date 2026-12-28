@@ -1,0 +1,3 @@
+Lists inventory reservations (newest first, up to 50), optionally for one item and organization.
+Use this tool to find the valid value for :reservation_id (reservation_id) of ebs_delete_reservation, and to confirm that ebs_reserve_item or ebs_delete_reservation took effect.
+Underlying Tables: MTL_RESERVATIONS, MTL_SYSTEM_ITEMS_B, MTL_PARAMETERS, FND_USER.

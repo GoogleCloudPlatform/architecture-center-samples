@@ -1,0 +1,3 @@
+Finds inventory items by item number or description and shows where they exist (inventory organization code), their unit of measure and whether they can be reserved.
+Use this tool to find valid values for :item (item_number) and :location (location) of ebs_reserve_item and ebs_create_onhand. Only items with reservable = 'Y' can be reserved. Up to 50 rows.
+Underlying Tables: MTL_SYSTEM_ITEMS_B, MTL_PARAMETERS.

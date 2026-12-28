@@ -1,0 +1,3 @@
+Shows the on-hand quantity, the reserved quantity and the available quantity of one item per organization and subinventory.
+Use this tool before ebs_reserve_item (is enough stock available?) and to confirm the result of ebs_create_onhand. An item with no stock returns no rows.
+Underlying Tables: MTL_ONHAND_QUANTITIES_DETAIL, MTL_RESERVATIONS, MTL_SYSTEM_ITEMS_B, MTL_PARAMETERS.

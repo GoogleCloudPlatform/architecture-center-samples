@@ -1,0 +1,4 @@
+Creates a supplier (vendor) with the Oracle Payables API AP_VENDOR_PUB_PKG.CREATE_VENDOR. THIS CHANGES DATA: the supplier is committed under the signed-in user.
+Returns one JSON text in column RESULT: {"STATUS":"SUCCESS","VENDOR_ID":"<id>"} or {"STATUS":"ERROR","MESSAGE":"..."}. Keep the VENDOR_ID for ebs_create_ap_invoice. Search ebs_lookup_parties_and_vendors first so you do not create a duplicate. ebs_list_supplier_sites shows the sites afterwards (none yet).
+The supplier has no site yet; ebs_create_ap_invoice creates a default site when it needs one.
+Underlying package: APPS.GE_EBS_MCP_TOOLS.CREATE_SUPPLIER.
