@@ -27,7 +27,7 @@ locals {
   app_files = sort([for f in fileset(local.app_dir, "**") : f if !startswith(f, "tests/") && !strcontains(f, "__pycache__")])
   app_hash  = substr(sha1(join("", [for f in local.app_files : filesha1("${local.app_dir}/${f}")])), 0, 12)
 
-  built_image = "${local.artifact_location}-docker.pkg.dev/${var.project_id}/${var.artifact_repo_id}/agents:${local.app_hash}"
+  built_image = "${var.region}-docker.pkg.dev/${var.project_id}/agent-worker-pools/agents:${local.app_hash}"
   app_image   = local.build_image ? local.built_image : var.app_image
 
   build_sa = coalesce(
@@ -39,15 +39,15 @@ locals {
 resource "google_artifact_registry_repository" "app" {
   count         = local.build_image ? 1 : 0
   project       = var.project_id
-  location      = local.artifact_location
-  repository_id = var.artifact_repo_id
+  location      = var.region
+  repository_id = "agent-worker-pools"
   format        = "DOCKER"
   labels        = var.labels
   depends_on    = [google_project_service.apis]
 }
 
 resource "google_project_iam_member" "build_sa" {
-  for_each = local.build_image && var.grant_cloud_build_roles ? toset([
+  for_each = local.build_image ? toset([
     "roles/artifactregistry.writer",
     "roles/logging.logWriter",
     "roles/storage.objectViewer",
@@ -66,7 +66,7 @@ resource "terraform_data" "app_build" {
       "gcloud builds submit ${local.app_dir}",
       "--tag ${local.built_image}",
       "--project ${var.project_id}",
-      "--region ${local.artifact_location}",
+      "--region ${var.region}",
       "--quiet",
     ])
   }

@@ -31,12 +31,12 @@ resource "google_pubsub_subscription" "agent" {
   topic    = google_pubsub_topic.topic[each.value.consumes].id
   labels   = var.labels
 
-  ack_deadline_seconds       = var.ack_deadline_seconds
-  message_retention_duration = var.message_retention_duration
+  ack_deadline_seconds       = 600       # the worker extends it while an agent works
+  message_retention_duration = "604800s" # 7 days
 
   retry_policy {
-    minimum_backoff = var.retry_minimum_backoff
-    maximum_backoff = var.retry_maximum_backoff
+    minimum_backoff = "10s"
+    maximum_backoff = "600s"
   }
 
   dead_letter_policy {
@@ -55,7 +55,7 @@ resource "google_pubsub_subscription" "dlq" {
   name                       = "${var.name_prefix}-dlq"
   topic                      = google_pubsub_topic.topic["dlq"].id
   labels                     = var.labels
-  message_retention_duration = var.dlq_retention_duration
+  message_retention_duration = "604800s" # 7 days
   expiration_policy {
     ttl = ""
   }
@@ -66,17 +66,16 @@ resource "google_pubsub_subscription" "dlq" {
 # job completes (app/pipeline.py: dead_letter). The <prefix>-dlq subscription
 # above keeps a copy of every dead letter for inspection.
 resource "google_pubsub_subscription" "dlq_handler" {
-  count                      = var.handle_dead_letters ? 1 : 0
   project                    = var.project_id
   name                       = "${var.name_prefix}-dlq-handler"
   topic                      = google_pubsub_topic.topic["dlq"].id
   labels                     = var.labels
-  ack_deadline_seconds       = var.ack_deadline_seconds
-  message_retention_duration = var.dlq_retention_duration
+  ack_deadline_seconds       = 600
+  message_retention_duration = "604800s" # 7 days
 
   retry_policy {
-    minimum_backoff = var.retry_minimum_backoff
-    maximum_backoff = var.retry_maximum_backoff
+    minimum_backoff = "10s"
+    maximum_backoff = "600s"
   }
 
   expiration_policy {
@@ -85,9 +84,8 @@ resource "google_pubsub_subscription" "dlq_handler" {
 }
 
 resource "google_pubsub_subscription_iam_member" "dlq_handler_subscriber" {
-  count        = var.handle_dead_letters ? 1 : 0
   project      = var.project_id
-  subscription = google_pubsub_subscription.dlq_handler[0].name
+  subscription = google_pubsub_subscription.dlq_handler.name
   role         = "roles/pubsub.subscriber"
   member       = "serviceAccount:${google_service_account.agent["evaluator"].email}"
 }

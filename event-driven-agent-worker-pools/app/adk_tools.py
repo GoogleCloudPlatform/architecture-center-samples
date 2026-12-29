@@ -29,6 +29,8 @@ token is refreshed if needed. The ADK runner closes the toolset after the run.
 import os
 import threading
 
+import common
+
 MCP_URL = os.environ.get("STORAGE_MCP_URL", "")
 KNOWLEDGE_BASE_URI = os.environ.get("KNOWLEDGE_BASE_URI", "")
 READ_ONLY_TOOLS = ["list_objects", "read_object"]
@@ -44,7 +46,7 @@ def using_mcp() -> bool:
 
 def knowledge_location() -> tuple:
     """Returns (bucket, prefix) of the knowledge base, for example ("kb-bucket", "contract_review/")."""
-    bucket, _, prefix = KNOWLEDGE_BASE_URI.removeprefix("gs://").partition("/")
+    bucket, prefix = common.split_gs_uri(KNOWLEDGE_BASE_URI)
     if prefix and not prefix.endswith("/"):
         prefix += "/"
     return bucket, prefix

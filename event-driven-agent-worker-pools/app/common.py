@@ -26,6 +26,12 @@ class Intake(NamedTuple):
     generation: str
 
 
+def split_gs_uri(uri: str) -> tuple:
+    """Splits gs://BUCKET/NAME into (bucket, name). The name is empty for a bucket's root."""
+    bucket, _, name = uri.removeprefix("gs://").partition("/")
+    return bucket, name
+
+
 def parse_intake(data: bytes, attrs: dict) -> Optional[Intake]:
     """Parses an intake-topic message into the object to process.
 
@@ -59,7 +65,7 @@ def parse_intake(data: bytes, attrs: dict) -> Optional[Intake]:
     uri, generation = body.get("source_uri"), body.get("generation")
     if not isinstance(uri, str) or not uri.startswith("gs://"):
         raise ValueError("source_uri must be gs://BUCKET/OBJECT")
-    bucket, _, name = uri[len("gs://"):].partition("/")
+    bucket, name = split_gs_uri(uri)
     if not bucket or not name:
         raise ValueError("source_uri must be gs://BUCKET/OBJECT")
     generation = str(generation) if isinstance(generation, (str, int)) else ""

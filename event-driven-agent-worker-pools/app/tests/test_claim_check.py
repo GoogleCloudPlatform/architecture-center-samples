@@ -27,17 +27,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from test_dead_letter import load_pipeline  # noqa: E402
 
 
-class PreconditionFailed(Exception):
-    pass
-
-
 class FakeBlob:
-    def __init__(self, store, name):
-        self.store, self.name = store, name
+    def __init__(self, store, name, exceptions):
+        self.store, self.name, self.exceptions = store, name, exceptions
 
     def upload_from_string(self, data, content_type=None, if_generation_match=None):
         if if_generation_match == 0 and self.name in self.store:
-            raise PreconditionFailed(self.name)
+            raise self.exceptions.PreconditionFailed(self.name)
         self.store[self.name] = data.encode() if isinstance(data, str) else data
 
     def download_as_bytes(self):
@@ -45,18 +41,18 @@ class FakeBlob:
 
 
 class FakeGcs:
-    def __init__(self):
-        self.buckets = {}
+    def __init__(self, exceptions):
+        self.buckets, self.exceptions = {}, exceptions
 
     def bucket(self, name):
         store = self.buckets.setdefault(name, {})
-        return type("Bucket", (), {"blob": lambda _self, n: FakeBlob(store, n)})()
+        return type("Bucket", (), {"blob": lambda _self, n: FakeBlob(store, n, self.exceptions)})()
 
 
 class ClaimCheckTest(unittest.TestCase):
     def setUp(self):
         self.pipeline = load_pipeline()
-        self.gcs = FakeGcs()
+        self.gcs = FakeGcs(self.pipeline.exceptions)
         self.pipeline.gcs = self.gcs
         self.pipeline.WORK_BUCKET = "work"
 
@@ -91,9 +87,6 @@ class ClaimCheckTest(unittest.TestCase):
                 self.pipeline._store_inputs("job1", [{}])
         finally:
             FakeBlob.upload_from_string = original
-
-    def test_inline_input_is_still_read(self):
-        self.assertEqual(self.pipeline._load_input({"input": {"name": "a.md"}}), {"name": "a.md"})
 
 
 if __name__ == "__main__":

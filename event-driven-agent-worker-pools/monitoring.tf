@@ -221,11 +221,11 @@ resource "google_monitoring_alert_policy" "stuck_backlog" {
   notification_channels = var.alert_notification_channels
 
   conditions {
-    display_name = "Oldest unacked message older than ${var.alert_backlog_age_seconds}s"
+    display_name = "Oldest unacked message older than 30 minutes"
     condition_threshold {
       filter          = "metric.type=\"pubsub.googleapis.com/subscription/oldest_unacked_message_age\" resource.type=\"pubsub_subscription\" resource.label.subscription_id=monitoring.regex.full_match(\"${var.name_prefix}-(coordinator|specialist|evaluator)\")"
       comparison      = "COMPARISON_GT"
-      threshold_value = var.alert_backlog_age_seconds
+      threshold_value = 1800 # seconds
       duration        = "300s"
       aggregations {
         alignment_period   = "60s"

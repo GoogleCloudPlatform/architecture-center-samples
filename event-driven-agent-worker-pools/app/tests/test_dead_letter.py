@@ -39,7 +39,7 @@ class FakeState:
         self.jobs[job_id] = {"status": status, "total": n, "completed": 0, "flagged": 0,
                              "source_name": "contracts.zip"}
         for i in range(1, n + 1):
-            self.tasks[(job_id, f"t{i}")] = {"status": "pending", "input": {}}
+            self.tasks[(job_id, f"t{i}")] = {"status": "pending"}
 
     def get_job(self, job_id):
         return self.jobs.get(job_id)
@@ -84,11 +84,16 @@ def load_pipeline():
     cloud.pubsub_v1 = mock.MagicMock()
     cloud.storage = mock.MagicMock()
     google.cloud = cloud
+    api_core = types.ModuleType("google.api_core")
+    api_core.exceptions = types.ModuleType("google.api_core.exceptions")
+    api_core.exceptions.PreconditionFailed = type("PreconditionFailed", (Exception,), {})
+    google.api_core = api_core
     fake_use_case = types.SimpleNamespace(NAME="contract_review", warmup=lambda role: None)
     usecases = types.ModuleType("usecases")
     usecases.load = lambda name: fake_use_case
     modules = {
         "google": google, "google.cloud": cloud,
+        "google.api_core": api_core, "google.api_core.exceptions": api_core.exceptions,
         "google.cloud.pubsub_v1": cloud.pubsub_v1, "google.cloud.storage": cloud.storage,
         "model_armor": types.ModuleType("model_armor"),
         "state": types.ModuleType("state"),

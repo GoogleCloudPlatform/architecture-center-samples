@@ -23,7 +23,7 @@ variable "project_id" {
 }
 
 variable "region" {
-  description = "Default region for Cloud Run (worker pools and CREMA), buckets, Artifact Registry, Cloud Build, and Firestore. Each can be overridden below."
+  description = "Region for Cloud Run (worker pools and CREMA), buckets, Artifact Registry, Cloud Build, Firestore, and Model Armor."
   type        = string
   default     = "us-central1"
 }
@@ -44,14 +44,8 @@ variable "labels" {
   default     = { app = "agent-worker-pools", purpose = "poc" }
 }
 
-variable "enable_apis" {
-  description = "Enable the required APIs. Set to false if you lack serviceusage permissions and the APIs are already enabled."
-  type        = bool
-  default     = true
-}
-
 variable "deletion_protection" {
-  description = "Deletion protection for the worker pools, the CREMA service, and the Firestore database. Keep false for testing so `terraform destroy` works."
+  description = "Deletion protection for the worker pools, the CREMA service, the Firestore database, and buckets that contain files. Keep false for testing so `terraform destroy` works."
   type        = bool
   default     = false
 }
@@ -102,12 +96,6 @@ variable "model_armor_inline_screening" {
   default     = false
 }
 
-variable "model_armor_location" {
-  description = "Region for the Model Armor document template. Defaults to the worker pool region."
-  type        = string
-  default     = null
-}
-
 variable "model_armor_enforcement" {
   description = "Floor setting enforcement for Gemini calls: INSPECT_AND_BLOCK (block violations) or INSPECT_ONLY (log only)."
   type        = string
@@ -122,12 +110,6 @@ variable "model_armor_confidence_level" {
   description = "Minimum confidence for prompt injection, jailbreak, and responsible AI filters: LOW_AND_ABOVE, MEDIUM_AND_ABOVE, or HIGH."
   type        = string
   default     = "MEDIUM_AND_ABOVE"
-}
-
-variable "model_armor_rai_filters" {
-  description = "Responsible AI filter types to enable."
-  type        = list(string)
-  default     = ["DANGEROUS", "HARASSMENT", "HATE_SPEECH", "SEXUALLY_EXPLICIT"]
 }
 
 variable "model_armor_manage_floor_setting" {
@@ -184,12 +166,6 @@ variable "max_lease_seconds" {
   default     = 3600
 }
 
-variable "worker_pool_region" {
-  description = "Region for the worker pools and CREMA. Defaults to var.region."
-  type        = string
-  default     = null
-}
-
 variable "vpc_network" {
   description = "Optional: VPC network for Direct VPC egress from the worker pools (for example, to reach private tools). null = no VPC."
   type        = string
@@ -221,75 +197,15 @@ variable "enable_crema" {
   default     = true
 }
 
-variable "crema_image" {
-  description = "Pre-built CREMA image. Use tag 1.2 or later (earlier images have a known memory leak)."
-  type        = string
-  default     = "us-central1-docker.pkg.dev/cloud-run-oss-images/crema-v1/autoscaler:1.2"
-}
-
-variable "crema_base_image" {
-  description = "Base image for CREMA automatic base image updates."
-  type        = string
-  default     = "us-central1-docker.pkg.dev/serverless-runtimes/google-24/runtimes/java25"
-}
-
-variable "crema_cpu" {
-  description = "CPU for the CREMA instance."
-  type        = string
-  default     = "1"
-}
-
-variable "crema_memory" {
-  description = "Memory for the CREMA instance."
-  type        = string
-  default     = "512Mi"
-}
-
-variable "crema_ingress" {
-  description = "Ingress for the CREMA service. It needs no inbound traffic."
-  type        = string
-  default     = "INGRESS_TRAFFIC_INTERNAL_ONLY"
-}
-
-variable "crema_polling_interval" {
-  description = "Seconds between CREMA metric polls. Pub/Sub metrics in Cloud Monitoring also lag by about 2 minutes."
-  type        = number
-  default     = 15
-}
-
-variable "crema_output_metrics" {
-  description = "Have CREMA write recommended/requested instance counts to Cloud Monitoring."
-  type        = bool
-  default     = true
-}
-
 variable "crema_config_version" {
   description = "Parameter Manager version ID for the CREMA config. Bump it when you change agent scaling settings."
   type        = string
   default     = "1"
 }
 
-variable "iam_propagation_wait" {
-  description = "Wait after granting IAM before deploying CREMA."
-  type        = string
-  default     = "45s"
-}
-
 # ---------------------------------------------------------------------------
 # Pub/Sub
 # ---------------------------------------------------------------------------
-variable "storage_mcp_url" {
-  description = "Endpoint of the Google-managed Cloud Storage remote MCP server. The specialist agent reads the knowledge base through it (read-only tools: list_objects, read_object)."
-  type        = string
-  default     = "https://storage.googleapis.com/storage/mcp"
-}
-
-variable "handle_dead_letters" {
-  description = "Have the evaluator workers process dead letters: a task that failed every delivery attempt is recorded as failed and flagged for people, so its job still completes. If false, dead-lettered tasks leave their job in progress until someone intervenes."
-  type        = bool
-  default     = true
-}
-
 variable "max_delivery_attempts" {
   description = "Delivery attempts before a message is forwarded to the dead-letter topic (5 to 100). Redeliveries after a worker pool instance is stopped on scale-in count too, so leave headroom above the number of genuine retries you want."
   type        = number
@@ -300,81 +216,9 @@ variable "max_delivery_attempts" {
   }
 }
 
-variable "ack_deadline_seconds" {
-  description = "Initial ack deadline (10 to 600). The worker extends it while an agent works."
-  type        = number
-  default     = 600
-}
-
-variable "retry_minimum_backoff" {
-  description = "Minimum retry backoff for failed deliveries."
-  type        = string
-  default     = "10s"
-}
-
-variable "retry_maximum_backoff" {
-  description = "Maximum retry backoff for failed deliveries (up to 600s)."
-  type        = string
-  default     = "600s"
-}
-
-variable "message_retention_duration" {
-  description = "How long unacked messages are kept on agent subscriptions (up to 604800s = 7 days)."
-  type        = string
-  default     = "604800s"
-}
-
-variable "dlq_retention_duration" {
-  description = "How long dead letters are kept on the DLQ subscription."
-  type        = string
-  default     = "604800s"
-}
-
 # ---------------------------------------------------------------------------
-# Cloud Storage
+# Cloud Storage and Firestore
 # ---------------------------------------------------------------------------
-variable "bucket_location" {
-  description = "Location for all Cloud Storage buckets (inbox, outbox, knowledge, and work) — region, dual-region, or multi-region. Defaults to var.region."
-  type        = string
-  default     = null
-}
-
-variable "inbox_bucket_name" {
-  description = "Inbox bucket (uploads start jobs). Defaults to <project_id>-<name_prefix>-inbox."
-  type        = string
-  default     = null
-}
-
-variable "outbox_bucket_name" {
-  description = "Outbox bucket (assembled results). Defaults to <project_id>-<name_prefix>-outbox."
-  type        = string
-  default     = null
-}
-
-variable "knowledge_bucket_name" {
-  description = "Knowledge bucket (reference documents for the agents). Defaults to <project_id>-<name_prefix>-knowledge."
-  type        = string
-  default     = null
-}
-
-variable "work_bucket_name" {
-  description = "Work bucket (each task's input, such as the full text of one contract, which is too large for a Firestore document). Defaults to <project_id>-<name_prefix>-work."
-  type        = string
-  default     = null
-}
-
-variable "knowledge_base_dir" {
-  description = "Directory, relative to the sample root folder, whose Markdown files Terraform uploads to the knowledge bucket under <use_case>/. Defaults to knowledge-base/<use_case>."
-  type        = string
-  default     = null
-}
-
-variable "storage_class" {
-  description = "Storage class for the buckets: STANDARD, NEARLINE, COLDLINE, or ARCHIVE."
-  type        = string
-  default     = "STANDARD"
-}
-
 variable "inbox_object_prefix" {
   description = "Only uploads under this prefix start a job (for example, \"incoming/\"). null = every upload."
   type        = string
@@ -391,18 +235,6 @@ variable "job_retention_days" {
   description = "Delete jobs and their tasks from Firestore this many days after they're created (a Firestore TTL policy on expire_at). null = keep forever."
   type        = number
   default     = null
-}
-
-variable "model_retry_attempts" {
-  description = "Attempts for each Gemini call on transient errors (429 and 5xx), with exponential backoff, before the task fails and Pub/Sub redelivers it. 1 = no retries in the client."
-  type        = number
-  default     = 5
-}
-
-variable "bucket_force_destroy" {
-  description = "Allow `terraform destroy` to delete buckets that still contain files."
-  type        = bool
-  default     = true
 }
 
 # ---------------------------------------------------------------------------
@@ -426,33 +258,6 @@ variable "alert_notification_channels" {
   default     = []
 }
 
-variable "alert_backlog_age_seconds" {
-  description = "Alert when the oldest unacked message on an agent subscription is older than this (seconds)."
-  type        = number
-  default     = 1800
-}
-
-# ---------------------------------------------------------------------------
-# Firestore
-# ---------------------------------------------------------------------------
-variable "firestore_database_id" {
-  description = "Named Firestore database for task state (a named database avoids clashing with an existing (default) one)."
-  type        = string
-  default     = "agent-tasks"
-}
-
-variable "firestore_database_unique_suffix" {
-  description = "Append a deployment timestamp to the database ID (for example, agent-tasks-10190833). Firestore keeps a deleted database ID reserved for a short time, so reusing the same ID right after `terraform destroy` fails with \"Database ID is not available\". The suffix stays the same for the life of the deployment."
-  type        = bool
-  default     = true
-}
-
-variable "firestore_location" {
-  description = "Firestore location (region or multi-region such as nam5, eur3). Defaults to var.region."
-  type        = string
-  default     = null
-}
-
 # ---------------------------------------------------------------------------
 # Image build
 # ---------------------------------------------------------------------------
@@ -462,26 +267,8 @@ variable "app_image" {
   default     = null
 }
 
-variable "artifact_repo_id" {
-  description = "Artifact Registry repository for the built image."
-  type        = string
-  default     = "agent-worker-pools"
-}
-
-variable "artifact_location" {
-  description = "Artifact Registry and Cloud Build region. Defaults to var.region."
-  type        = string
-  default     = null
-}
-
 variable "cloud_build_service_account" {
   description = "Service account Cloud Build runs as. Defaults to the Compute Engine default service account."
   type        = string
   default     = null
-}
-
-variable "grant_cloud_build_roles" {
-  description = "Grant the Cloud Build service account the roles it needs to push the image."
-  type        = bool
-  default     = true
 }

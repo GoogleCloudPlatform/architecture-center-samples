@@ -32,6 +32,7 @@ Pub/Sub message never applies the same step twice.
 import datetime
 import os
 
+from google.api_core import exceptions
 from google.cloud import firestore
 
 db = firestore.Client(database=os.environ.get("FIRESTORE_DATABASE", "(default)"))
@@ -91,10 +92,9 @@ def create_job(job_id: str, use_case: str, source_uri: str, source_name: str, ta
     try:
         batch.commit()
         return True
-    except Exception as exc:  # google.api_core.exceptions.Conflict when the job exists
-        if exc.__class__.__name__ in ("Conflict", "AlreadyExists"):
-            return False
-        raise
+    except exceptions.AlreadyExists:
+        # Not the broader Conflict: it includes Aborted, which must be retried.
+        return False
 
 
 def _create_closed_job(job_id: str, use_case: str, source_uri: str, source_name: str,
@@ -114,10 +114,8 @@ def _create_closed_job(job_id: str, use_case: str, source_uri: str, source_name:
             "updated_at": firestore.SERVER_TIMESTAMP,
         })
         return True
-    except Exception as exc:
-        if exc.__class__.__name__ in ("Conflict", "AlreadyExists"):
-            return False
-        raise
+    except exceptions.AlreadyExists:
+        return False
 
 
 def create_blocked_job(job_id: str, use_case: str, source_uri: str, source_name: str,

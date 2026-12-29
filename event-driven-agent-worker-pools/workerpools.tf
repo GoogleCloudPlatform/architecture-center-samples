@@ -23,14 +23,12 @@
 locals {
   # Only the evaluator pulls dead letters (see pubsub.tf: dlq_handler).
   dlq_env = { for k in keys(local.agent_io) : k => (
-    k == "evaluator" && var.handle_dead_letters
-    ? { DLQ_SUBSCRIPTION_ID = google_pubsub_subscription.dlq_handler[0].name }
-    : {}
+    k == "evaluator" ? { DLQ_SUBSCRIPTION_ID = google_pubsub_subscription.dlq_handler.name } : {}
   ) }
 
   # Only the specialist calls tools, through the Cloud Storage MCP server.
   mcp_env = { for k in keys(local.agent_io) : k => (
-    k == "specialist" ? { STORAGE_MCP_URL = var.storage_mcp_url } : {}
+    k == "specialist" ? { STORAGE_MCP_URL = "https://storage.googleapis.com/storage/mcp" } : {}
   ) }
 
   topic_env = {
@@ -45,7 +43,7 @@ resource "google_cloud_run_v2_worker_pool" "agent" {
   for_each            = local.agent_io
   project             = var.project_id
   name                = "${var.name_prefix}-${each.key}"
-  location            = local.wp_region
+  location            = var.region
   deletion_protection = var.deletion_protection
   labels              = var.labels
 
@@ -82,7 +80,6 @@ resource "google_cloud_run_v2_worker_pool" "agent" {
           MAX_MESSAGES              = tostring(var.agents[each.key].concurrency)
           MAX_LEASE_SECONDS         = tostring(var.max_lease_seconds)
           MAX_TASKS                 = tostring(var.max_tasks)
-          MODEL_RETRY_ATTEMPTS      = tostring(var.model_retry_attempts)
           JOB_RETENTION_DAYS        = var.job_retention_days == null ? "" : tostring(var.job_retention_days)
           USE_CASE                  = var.use_case
           MODEL_ARMOR_TEMPLATE      = var.enable_model_armor ? local.model_armor_template : ""

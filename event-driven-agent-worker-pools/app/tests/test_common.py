@@ -33,6 +33,11 @@ class CommonTest(unittest.TestCase):
     def test_task_id(self):
         self.assertEqual(common.task_id(7), "t007")
 
+    def test_split_gs_uri(self):
+        self.assertEqual(common.split_gs_uri("gs://kb/dir/a.md"), ("kb", "dir/a.md"))
+        self.assertEqual(common.split_gs_uri("gs://kb/dir/"), ("kb", "dir/"))
+        self.assertEqual(common.split_gs_uri("gs://kb"), ("kb", ""))
+
     def test_message_ids(self):
         self.assertEqual(common.message_ids(b'{"job_id": "j1", "task_id": "t001"}'),
                          {"job_id": "j1", "task_id": "t001"})

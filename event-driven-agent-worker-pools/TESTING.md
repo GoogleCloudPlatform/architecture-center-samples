@@ -5,7 +5,7 @@ This guide walks through testing the sample after `terraform apply`, using the *
 | # | Test | Proves | Time |
 |---|---|---|---|
 | 0 | [Check the deployment](#0-check-the-deployment) | Everything was created and is healthy | 5 min |
-| 1 | [One contract set end to end](#1-one-contract-set-end-to-end) | Fan-out and fan-in across three agents; scale from zero and back | Up to about 30 min |
+| 1 | [One contract set end to end](#1-one-contract-set-end-to-end) | Fan-out and fan-in across three agents; scale from zero and back | About 25 min |
 | 2 | [Scaling under load](#2-scaling-under-load) | Each agent scales independently on its backlog | 20–30 min |
 | 3 | [Idempotency](#3-idempotency-redelivery-is-safe) | Duplicate events don't duplicate work | 5 min |
 | 4 | [Failure and dead letters](#4-failure-path-and-dead-letters) | Failures are retried, then parked in the DLQ | 15 min |
@@ -13,7 +13,7 @@ This guide walks through testing the sample after `terraform apply`, using the *
 | 6 | [Model calls and traces](#6-model-calls-and-traces-in-the-console) | See every agent step, Gemini call, and tool call in the console | 5 min |
 
 > [!TIP]
-> **Faster first run:** with the default `min_instances = 0`, each agent waits for CREMA to scale it up. CREMA reads Pub/Sub backlog from Cloud Monitoring, which lags by about 2 minutes, and new instances need time to start, so each stage that starts from zero adds several minutes. In two test runs right after a deployment, the coordinator took 5 to 7 minutes to start. To check the agent logic quickly first, set `min_instances = 1` for all three agents in `terraform.tfvars`, bump `crema_config_version`, and apply. Then set them back to 0 for test 1.
+> **Faster first run:** with the default `min_instances = 0`, each agent waits for CREMA to scale it up. Each stage that starts from zero adds about 5 minutes. Most of that is the delay before Cloud Monitoring reports the Pub/Sub backlog that CREMA reads (3.5 to 4.5 minutes in a test run). Starting the instances takes 1 to 1.5 minutes. An agent with `min_instances = 1` skips this wait, but you pay for the instance all the time. To check the agent logic quickly first, set `min_instances = 1` for all three agents in `terraform.tfvars`, bump `crema_config_version`, and apply. Then set them back to 0 for test 1.
 
 There are no helper scripts. Everything you need comes from Terraform:
 
@@ -68,15 +68,15 @@ Then watch the dashboard (refresh it, or set auto-refresh) and the Firestore `jo
 
 ### What happens, and when
 
-Times are approximate, with `min_instances = 0`. With `min_instances = 1`, the whole job finishes in a few minutes, mostly limited by how long each contract review takes.
+Times are approximate, with `min_instances = 0`. In a test run, the report was ready 20 minutes after the upload. With `min_instances = 1`, the whole job finishes in a few minutes, mostly limited by how long each contract review takes.
 
 | When | Stage | Dashboard and Firestore show | Agent log events (dashboard logs panel) |
 |---|---|---|---|
-| Upload | Upload; the event lands on `agents-intake` | coordinator backlog 1 (after the ~2 min metric lag) | none yet |
+| Upload | Upload; the event lands on `agents-intake` | coordinator backlog 1 (after the metric delay) | none yet |
 | 5–7 min after the upload | CREMA scales **coordinator 0 → 1**. It unpacks the ZIP file, identifies each contract, and creates **one task per contract** | coordinator instances 1 | `worker started` → `job created {"use_case": "contract_review", "tasks": 6}` → `tasks published {"published": 6}` |
 | | Job appears in Firestore | job `in_progress`, `0/6 done` | |
-| A few minutes after the tasks are published | specialist backlog 6 → CREMA scales **specialist 0 → 2** (6 ÷ 4 per instance). Each specialist reviews a whole contract against 10 clause types, with several playbook lookups. Expect **a minute or more per contract** | specialist instances up to 2 | `task completed {"overall_risk": "high", "high": 2, "medium": 1}`, ×6 |
-| A few minutes after the first result | evaluator backlog grows → **evaluator 0 → 1..2** | evaluator instances > 0, `n/6 done` rising | `task reviewed {"verdict": "approved" or "needs_review"}`, ×6 |
+| About 5 min after the tasks are published | specialist backlog 6 → CREMA scales **specialist 0 → 2** (6 ÷ 4 per instance). Each specialist reviews a whole contract against 10 clause types, with several playbook lookups. Expect **a minute or more per contract** | specialist instances up to 2 | `task completed {"overall_risk": "high", "high": 2, "medium": 1}`, ×6 |
+| About 5 min after the first results | evaluator backlog grows → **evaluator 0 → 1..2** | evaluator instances > 0, `n/6 done` rising | `task reviewed {"verdict": "approved" or "needs_review"}`, ×6 |
 | Last review | The evaluator that reviews the last contract assembles the report | job `awaiting_review`, `6/6 done, 5 flagged`, output `gs://...` | `result assembled {"output_uri": ..., "flagged": 5}` |
 | +3–5 min | Backlogs are 0, so CREMA scales **every pool back to 0** | all instances 0 | `worker stopped` |
 
@@ -111,7 +111,7 @@ gcloud storage cat "gs://$OUTBOX/cymbal-robotics-contracts-*-risk-report.md"
 | **Cloud Run → Services → agents-crema → Logs** | `Recommended instances` for `agents-specialist` going 0 → 2 → 0. |
 | **Pub/Sub → Subscriptions → agents-specialist → Metrics** | **Unacked messages** rising to 6 and draining to 0. **Oldest unacked message age** shows how long work waited for a worker. |
 | **Logs Explorer**, query `resource.type="cloud_run_worker_pool" jsonPayload.job_id="<JOB_ID>"` | The whole job across the three worker pools, in order. |
-| **Monitoring → Metrics Explorer**, metric `custom.googleapis.com/recommended_instance_count` | CREMA's recommended instances per worker pool (written because `crema_output_metrics = true`). |
+| **Monitoring → Metrics Explorer**, metric `custom.googleapis.com/recommended_instance_count` | CREMA's recommended instances per worker pool. |
 
 You can also upload a single contract, for example `samples/contract_review/contracts/01-customer-agreement-brightline-retail.md`. That's a job with one task.
 
@@ -128,7 +128,7 @@ Watch **Backlog per agent**, **Worker pool instances**, and **CREMA requested in
 **Expect:**
 - **coordinator:** backlog 10, scales to its maximum of **2** instances (concurrency 2 each), and unpacks the 10 sets in a few minutes.
 - **specialist:** backlog climbs to about 60, scales to **10** instances (60 ÷ 4 per instance would need 15; the cap is 10), and works through the contracts in parallel.
-- **evaluator:** follows behind the specialist pool and scales up to **5**.
+- **evaluator:** follows behind the specialist pool. It might not reach its maximum of **5** instances, because reviews are quick (2 instances in a test run).
 - **Jobs:** all 10 end as `awaiting_review`, and the outbox has 10 risk reports.
 - **Afterwards:** every pool returns to 0.
 
@@ -265,7 +265,7 @@ Tracing is built into the agents and switched on by Terraform (`enable_tracing =
 | Gemini response code `404` on the dashboard, or `Publisher model ... was not found` in the logs | The model isn't offered in `model_location` (for example, Gemini 3.8 Flash is offered only on `global`, `us`, and `eu`) | Set `model_location = "global"`, or pick a model that's available in your region |
 | Every job is `blocked` | Filters too strict for your documents | Raise `model_armor_confidence_level` to `HIGH`, or check `blocked_filters` on the job |
 | Nothing happens after upload | The notification didn't fire, or the file type was skipped | Accepted file types are `.zip`, `.md`, and `.txt`. Others log `skipping unsupported file`. If you set `inbox_object_prefix`, upload under that prefix. |
-| Dashboard charts are empty | No monitoring data yet | Wait a few minutes after the first message. Pub/Sub and log-based metrics only exist once there's traffic, and lag by about 2 minutes. |
+| Dashboard charts are empty | No monitoring data yet | Wait a few minutes after the first message. Pub/Sub and log-based metrics only exist once there's traffic, and can lag by several minutes. |
 
 ## Clean up
 

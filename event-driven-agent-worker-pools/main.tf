@@ -22,19 +22,8 @@ data "google_storage_project_service_account" "gcs" {
 }
 
 locals {
-  # Location defaults: everything follows var.region unless overridden.
-  wp_region          = coalesce(var.worker_pool_region, var.region)
-  bucket_location    = coalesce(var.bucket_location, var.region)
-  artifact_location  = coalesce(var.artifact_location, var.region)
-  firestore_location = coalesce(var.firestore_location, var.region)
-  bucket_names = {
-    inbox     = coalesce(var.inbox_bucket_name, "${var.project_id}-${var.name_prefix}-inbox")
-    outbox    = coalesce(var.outbox_bucket_name, "${var.project_id}-${var.name_prefix}-outbox")
-    knowledge = coalesce(var.knowledge_bucket_name, "${var.project_id}-${var.name_prefix}-knowledge")
-    work      = coalesce(var.work_bucket_name, "${var.project_id}-${var.name_prefix}-work")
-  }
-  knowledge_base_dir = abspath("${path.module}/${coalesce(var.knowledge_base_dir, "knowledge-base/${var.use_case}")}")
-  knowledge_base_uri = "gs://${local.bucket_names.knowledge}/${var.use_case}/"
+  knowledge_base_dir = "${path.module}/knowledge-base/${var.use_case}"
+  knowledge_base_uri = "gs://${google_storage_bucket.bucket["knowledge"].name}/${var.use_case}/"
 
   pubsub_agent = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
 
@@ -66,7 +55,7 @@ locals {
 }
 
 resource "google_project_service" "apis" {
-  for_each           = var.enable_apis ? toset(local.apis) : toset([])
+  for_each           = toset(local.apis)
   project            = var.project_id
   service            = each.value
   disable_on_destroy = false

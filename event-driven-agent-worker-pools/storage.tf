@@ -21,12 +21,11 @@
 resource "google_storage_bucket" "bucket" {
   for_each                    = toset(["inbox", "outbox", "knowledge", "work"])
   project                     = var.project_id
-  name                        = local.bucket_names[each.key]
-  location                    = local.bucket_location
-  storage_class               = var.storage_class
+  name                        = "${var.project_id}-${var.name_prefix}-${each.key}"
+  location                    = var.region
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
-  force_destroy               = var.bucket_force_destroy
+  force_destroy               = !var.deletion_protection
   labels                      = var.labels
 
   dynamic "lifecycle_rule" {
@@ -131,14 +130,15 @@ resource "google_firestore_field" "expire_at" {
 # ---------------------------------------------------------------------------
 # Firestore: task state (jobs and their tasks).
 # ---------------------------------------------------------------------------
-# Fixed at creation time and kept in state, so the database ID only changes when
-# the database is recreated (for example, after `terraform destroy`).
+# Suffix for the database ID, because Firestore keeps a deleted ID reserved for a
+# short time. Kept in state, so the ID only changes when the database is recreated
+# (for example, after `terraform destroy`).
 resource "time_static" "firestore" {}
 
 resource "google_firestore_database" "state" {
   project         = var.project_id
-  name            = var.firestore_database_unique_suffix ? "${var.firestore_database_id}-${formatdate("MMDDhhmm", time_static.firestore.rfc3339)}" : var.firestore_database_id
-  location_id     = local.firestore_location
+  name            = "agent-tasks-${formatdate("MMDDhhmm", time_static.firestore.rfc3339)}"
+  location_id     = var.region
   type            = "FIRESTORE_NATIVE"
   deletion_policy = var.deletion_protection ? "ABANDON" : "DELETE"
 

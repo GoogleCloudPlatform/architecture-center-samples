@@ -25,15 +25,15 @@
 #    endpoints only, and fail-open if Model Armor is unavailable.
 # ---------------------------------------------------------------------------
 locals {
-  model_armor_location = coalesce(var.model_armor_location, local.wp_region)
-  model_armor_template = "projects/${var.project_id}/locations/${local.model_armor_location}/templates/${var.name_prefix}-documents"
-  aiplatform_agent     = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-aiplatform.iam.gserviceaccount.com"
+  model_armor_template    = "projects/${var.project_id}/locations/${var.region}/templates/${var.name_prefix}-documents"
+  model_armor_rai_filters = ["DANGEROUS", "HARASSMENT", "HATE_SPEECH", "SEXUALLY_EXPLICIT"]
+  aiplatform_agent        = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-aiplatform.iam.gserviceaccount.com"
 }
 
 resource "google_model_armor_template" "documents" {
   count       = var.enable_model_armor ? 1 : 0
   project     = var.project_id
-  location    = local.model_armor_location
+  location    = var.region
   template_id = "${var.name_prefix}-documents"
   labels      = var.labels
 
@@ -47,7 +47,7 @@ resource "google_model_armor_template" "documents" {
     }
     rai_settings {
       dynamic "rai_filters" {
-        for_each = var.model_armor_rai_filters
+        for_each = local.model_armor_rai_filters
         content {
           filter_type      = rai_filters.value
           confidence_level = var.model_armor_confidence_level
@@ -80,7 +80,7 @@ resource "google_model_armor_floorsetting" "project" {
     }
     rai_settings {
       dynamic "rai_filters" {
-        for_each = var.model_armor_rai_filters
+        for_each = local.model_armor_rai_filters
         content {
           filter_type      = rai_filters.value
           confidence_level = var.model_armor_confidence_level

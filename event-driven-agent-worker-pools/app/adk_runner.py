@@ -19,9 +19,9 @@ Gemini is called on Gemini Enterprise Agent Platform through ADC
 """
 
 import asyncio
-import os
 
 from google.adk.agents import LlmAgent
+from google.adk.models import Gemini
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
@@ -31,15 +31,11 @@ APP_NAME = "agent-worker-pools"
 # Retries for transient model errors, such as 429 (quota) and 5xx, inside the
 # Gemini client. Only the failed call is retried, instead of Pub/Sub redelivering
 # the whole task and repeating every earlier model and tool call.
-MODEL_RETRY_ATTEMPTS = int(os.environ.get("MODEL_RETRY_ATTEMPTS", "5"))
+MODEL_RETRY_ATTEMPTS = 5
 
 
 def gemini(model: str):
-    """Returns the model for an LlmAgent, with retries configured (or the plain name if disabled)."""
-    if MODEL_RETRY_ATTEMPTS <= 1:
-        return model
-    from google.adk.models import Gemini
-
+    """Returns the model for an LlmAgent, with retries configured."""
     return Gemini(model=model, retry_options=types.HttpRetryOptions(
         attempts=MODEL_RETRY_ATTEMPTS, initial_delay=2, max_delay=60))
 

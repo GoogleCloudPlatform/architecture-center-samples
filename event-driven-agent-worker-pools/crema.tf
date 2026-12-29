@@ -24,14 +24,14 @@ locals {
     apiVersion = "crema/v1"
     kind       = "CremaConfig"
     spec = {
-      pollingInterval = var.crema_polling_interval
+      pollingInterval = 15 # seconds
       triggerAuthentications = [{
         metadata = { name = "adc-trigger-auth" }
         spec     = { podIdentity = { provider = "gcp" } }
       }]
       scaledObjects = [for name, wp in google_cloud_run_v2_worker_pool.agent : {
         spec = {
-          scaleTargetRef  = { name = "projects/${var.project_id}/locations/${local.wp_region}/workerpools/${wp.name}" }
+          scaleTargetRef  = { name = "projects/${var.project_id}/locations/${var.region}/workerpools/${wp.name}" }
           minReplicaCount = var.agents[name].min_instances
           maxReplicaCount = var.agents[name].max_instances
           # The evaluator also scales on dead letters, so they're handled even when
@@ -45,11 +45,11 @@ locals {
               value            = tostring(var.agents[name].messages_per_instance)
             }
             authenticationRef = { name = "adc-trigger-auth" }
-            }], name == "evaluator" && var.handle_dead_letters ? [{
+            }], name == "evaluator" ? [{
             type = "gcp-pubsub"
             name = "dead-letters"
             metadata = {
-              subscriptionName = google_pubsub_subscription.dlq_handler[0].name
+              subscriptionName = google_pubsub_subscription.dlq_handler.name
               mode             = "SubscriptionSize"
               value            = "1"
             }
@@ -79,13 +79,11 @@ resource "google_parameter_manager_parameter_version" "crema" {
 
 # --- CREMA permissions -------------------------------------------------------
 resource "google_project_iam_member" "crema_project_roles" {
-  for_each = var.enable_crema ? toset(concat(
-    [
-      "roles/parametermanager.parameterViewer", # read its config
-      "roles/monitoring.viewer",                # read Pub/Sub backlog metrics
-    ],
-    var.crema_output_metrics ? ["roles/monitoring.metricWriter"] : [], # emit instance-count metrics
-  )) : toset([])
+  for_each = var.enable_crema ? toset([
+    "roles/parametermanager.parameterViewer", # read its config
+    "roles/monitoring.viewer",                # read Pub/Sub backlog metrics
+    "roles/monitoring.metricWriter",          # write instance-count metrics
+  ]) : toset([])
   project = var.project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.crema.email}"
@@ -100,9 +98,9 @@ resource "google_pubsub_subscription_iam_member" "crema_viewer" {
 }
 
 resource "google_pubsub_subscription_iam_member" "crema_viewer_dlq" {
-  count        = var.enable_crema && var.handle_dead_letters ? 1 : 0
+  count        = var.enable_crema ? 1 : 0
   project      = var.project_id
-  subscription = google_pubsub_subscription.dlq_handler[0].name
+  subscription = google_pubsub_subscription.dlq_handler.name
   role         = "roles/pubsub.viewer"
   member       = "serviceAccount:${google_service_account.crema.email}"
 }
@@ -110,7 +108,7 @@ resource "google_pubsub_subscription_iam_member" "crema_viewer_dlq" {
 resource "google_cloud_run_v2_worker_pool_iam_member" "crema_developer" {
   for_each = var.enable_crema ? local.agent_io : {}
   project  = var.project_id
-  location = local.wp_region
+  location = var.region
   name     = google_cloud_run_v2_worker_pool.agent[each.key].name
   role     = "roles/run.developer"
   member   = "serviceAccount:${google_service_account.crema.email}"
@@ -126,7 +124,7 @@ resource "google_service_account_iam_member" "crema_act_as" {
 
 resource "time_sleep" "wait_for_crema_iam" {
   count           = var.enable_crema ? 1 : 0
-  create_duration = var.iam_propagation_wait
+  create_duration = "45s"
   depends_on = [
     google_project_iam_member.crema_project_roles,
     google_pubsub_subscription_iam_member.crema_viewer,
@@ -141,9 +139,9 @@ resource "google_cloud_run_v2_service" "crema" {
   count               = var.enable_crema ? 1 : 0
   project             = var.project_id
   name                = "${var.name_prefix}-crema"
-  location            = local.wp_region
+  location            = var.region
   deletion_protection = var.deletion_protection
-  ingress             = var.crema_ingress
+  ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY" # it needs no inbound traffic
   labels              = merge(var.labels, { "created-by" = "crema" })
 
   template {
@@ -156,14 +154,15 @@ resource "google_cloud_run_v2_service" "crema" {
     }
 
     containers {
-      image          = var.crema_image
-      base_image_uri = var.crema_base_image
+      # Use tag 1.2 or later: earlier images have a known memory leak.
+      image          = "us-central1-docker.pkg.dev/cloud-run-oss-images/crema-v1/autoscaler:1.2"
+      base_image_uri = "us-central1-docker.pkg.dev/serverless-runtimes/google-24/runtimes/java25"
 
       resources {
         cpu_idle = false # no CPU throttling: CREMA runs a background control loop
         limits = {
-          cpu    = var.crema_cpu
-          memory = var.crema_memory
+          cpu    = "1"
+          memory = "512Mi"
         }
       }
 
@@ -173,7 +172,7 @@ resource "google_cloud_run_v2_service" "crema" {
       }
       env {
         name  = "OUTPUT_SCALER_METRICS"
-        value = var.crema_output_metrics ? "True" : "False"
+        value = "True"
       }
     }
   }

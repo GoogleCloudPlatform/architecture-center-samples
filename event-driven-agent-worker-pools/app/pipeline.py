@@ -33,6 +33,7 @@ import logging
 import os
 import pathlib
 
+from google.api_core import exceptions
 from google.cloud import pubsub_v1, storage
 
 import common
@@ -90,20 +91,16 @@ def _store_inputs(job_id: str, inputs: list) -> list:
             # Write once: on redelivery, keep the input that an earlier attempt wrote.
             bucket.blob(name).upload_from_string(
                 json.dumps(task_input), content_type="application/json", if_generation_match=0)
-        except Exception as exc:  # google.api_core.exceptions.PreconditionFailed
-            if exc.__class__.__name__ != "PreconditionFailed":
-                raise
+        except exceptions.PreconditionFailed:
+            pass
         tasks.append({"id": tid, "input_uri": f"gs://{WORK_BUCKET}/{name}",
                       "label": str(label(task_input))[:200] if label else tid})
     return tasks
 
 
 def _load_input(task: dict) -> dict:
-    """Returns a task's input from the work bucket (or inline, for tasks created without one)."""
-    uri = task.get("input_uri")
-    if not uri:
-        return task.get("input", {})
-    bucket, name = uri.removeprefix("gs://").split("/", 1)
+    """Returns a task's input from the work bucket."""
+    bucket, name = common.split_gs_uri(task["input_uri"])
     return json.loads(gcs.bucket(bucket).blob(name).download_as_bytes())
 
 

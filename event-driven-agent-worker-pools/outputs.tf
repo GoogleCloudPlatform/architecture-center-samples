@@ -39,7 +39,7 @@ output "project_id" {
 
 output "worker_pool_region" {
   description = "Region of the worker pools and CREMA."
-  value       = local.wp_region
+  value       = var.region
 }
 
 output "worker_pools" {
@@ -58,8 +58,8 @@ output "dlq_subscription" {
 }
 
 output "dlq_handler_subscription" {
-  description = "Dead letters that the evaluator workers process (failed tasks are flagged for people), or null if handle_dead_letters is false."
-  value       = var.handle_dead_letters ? google_pubsub_subscription.dlq_handler[0].name : null
+  description = "Dead letters that the evaluator workers process (failed tasks are flagged for people)."
+  value       = google_pubsub_subscription.dlq_handler.name
 }
 
 output "firestore_database" {

@@ -30,6 +30,8 @@ import os
 import pathlib
 import threading
 
+import common
+
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -46,7 +48,7 @@ class KnowledgeBase:
         if uri:
             from google.cloud import storage  # imported lazily so tests don't need it
 
-            bucket_name, _, prefix = uri.removeprefix("gs://").partition("/")
+            bucket_name, prefix = common.split_gs_uri(uri)
             blobs = storage.Client().list_blobs(bucket_name, prefix=prefix)
             return {pathlib.Path(b.name).stem: b.download_as_text()
                     for b in blobs if b.name.endswith(".md")}

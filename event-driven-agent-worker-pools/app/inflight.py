@@ -24,7 +24,7 @@ expires, which can take several minutes.
 
 On SIGTERM, release() nacks every message in progress. Pub/Sub then
 redelivers it to another instance after the subscription's retry backoff
-(at least retry_minimum_backoff, 10 seconds by default) instead of after the
+(at least 10 seconds, see pubsub.tf) instead of after the
 lease expires. The work on this instance is lost and is redone. That's safe
 because results are written to Firestore with conditional transactions: if
 the handler still finishes before SIGKILL, the redelivered message finds the
