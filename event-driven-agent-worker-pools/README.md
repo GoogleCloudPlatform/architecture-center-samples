@@ -94,7 +94,7 @@ terraform output dashboard_url
 terraform output firestore_url
 ```
 
-Once the job finishes (typically 2 to 4 minutes with `min_instances = 1`, or 10 to 20 minutes from `min_instances = 0` due to Cloud Monitoring metric-ingestion lag), inspect the assembled risk report:
+Once the job finishes (typically 2 to 4 minutes with `min_instances = 1`, or up to about 30 minutes from `min_instances = 0`, because each stage waits for backlog metrics and for new instances to start), inspect the assembled risk report:
 
 ```bash
 gcloud storage ls gs://$OUTBOX/

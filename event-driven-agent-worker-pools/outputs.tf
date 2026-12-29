@@ -103,7 +103,7 @@ output "knowledge_base_uri" {
 }
 
 output "commands" {
-  description = "Commands for testing (run from the repository root)."
+  description = "Commands for testing (run from the sample folder)."
   value = {
     submit       = "gcloud storage cp ${local.sample_file} gs://${google_storage_bucket.bucket["inbox"].name}/"
     load_test    = "for i in $(seq 1 10); do gcloud storage cp ${local.sample_file} gs://${google_storage_bucket.bucket["inbox"].name}/load-$i${local.sample_ext}; done"

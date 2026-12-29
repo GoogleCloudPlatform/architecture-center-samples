@@ -1,10 +1,10 @@
 # ===========================================================================
-# POC settings. Uncomment and edit what you need; anything commented uses the
+# Sample settings. Uncomment and edit what you need; anything commented uses the
 # default shown. Run `terraform apply` after changes.
 # ===========================================================================
 
 # --- Project and location --------------------------------------------------
-project_id = "YOUR_PROJECT_ID"
+project_id = "example-project-id"
 region     = "us-central1"   # default for everything below unless overridden
 # name_prefix         = "agents"  # prefix for all resource names (2-16 chars)
 # labels              = { app = "agent-worker-pools", purpose = "poc" }
@@ -44,8 +44,8 @@ region     = "us-central1"   # default for everything below unless overridden
 # worker_pool_region = null   # defaults to region
 
 # Optional Direct VPC egress for the worker pools (for private tools or APIs):
-# vpc_network    = "projects/YOUR_PROJECT_ID/global/networks/default"
-# vpc_subnetwork = "projects/YOUR_PROJECT_ID/regions/us-central1/subnetworks/default"
+# vpc_network    = "projects/example-project-id/global/networks/default"
+# vpc_subnetwork = "projects/example-project-id/regions/us-central1/subnetworks/default"
 # vpc_egress     = "PRIVATE_RANGES_ONLY"   # or ALL_TRAFFIC
 
 # --- Autoscaling (CREMA) ---------------------------------------------------

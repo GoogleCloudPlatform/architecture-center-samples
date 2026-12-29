@@ -1,11 +1,11 @@
 # Testing guide
 
-This guide walks through testing the POC after `terraform apply`, using the **contract_review** use case. For each step it says what to run, what to expect, and where to look in the Google Cloud console. Run all commands from the repository root (`event-driven-agent-worker-pools/`).
+This guide walks through testing the sample after `terraform apply`, using the **contract_review** use case. For each step it says what to run, what to expect, and where to look in the Google Cloud console. Run all commands from the sample folder (`event-driven-agent-worker-pools/`).
 
 | # | Test | Proves | Time |
 |---|---|---|---|
 | 0 | [Check the deployment](#0-check-the-deployment) | Everything was created and is healthy | 5 min |
-| 1 | [One contract set end to end](#1-one-contract-set-end-to-end) | Fan-out and fan-in across three agents; scale from zero and back | 10–20 min |
+| 1 | [One contract set end to end](#1-one-contract-set-end-to-end) | Fan-out and fan-in across three agents; scale from zero and back | Up to about 30 min |
 | 2 | [Scaling under load](#2-scaling-under-load) | Each agent scales independently on its backlog | 20–30 min |
 | 3 | [Idempotency](#3-idempotency-redelivery-is-safe) | Duplicate events don't duplicate work | 5 min |
 | 4 | [Failure and dead letters](#4-failure-path-and-dead-letters) | Failures are retried, then parked in the DLQ | 15 min |
@@ -13,7 +13,7 @@ This guide walks through testing the POC after `terraform apply`, using the **co
 | 6 | [Model calls and traces](#6-model-calls-and-traces-in-the-console) | See every agent step, Gemini call, and tool call in the console | 5 min |
 
 > [!TIP]
-> **Faster first run:** with the default `min_instances = 0`, each agent waits for CREMA to scale it up. CREMA reads Pub/Sub backlog from Cloud Monitoring, which lags by about 2 minutes, so each of the three stages adds 2–4 minutes. To check the agent logic quickly first, set `min_instances = 1` for all three agents in `terraform.tfvars`, bump `crema_config_version`, and apply. Then set them back to 0 for test 1.
+> **Faster first run:** with the default `min_instances = 0`, each agent waits for CREMA to scale it up. CREMA reads Pub/Sub backlog from Cloud Monitoring, which lags by about 2 minutes, and new instances need time to start, so each stage that starts from zero adds several minutes. In two test runs right after a deployment, the coordinator took 5 to 7 minutes to start. To check the agent logic quickly first, set `min_instances = 1` for all three agents in `terraform.tfvars`, bump `crema_config_version`, and apply. Then set them back to 0 for test 1.
 
 There are no helper scripts. Everything you need comes from Terraform:
 
@@ -24,7 +24,7 @@ There are no helper scripts. Everything you need comes from Terraform:
 | `logs_url` | Open the pipeline logs in Logs Explorer. Add `jsonPayload.job_id="<JOB_ID>"` for one job, or `severity>=ERROR` for failures |
 | `commands` | Copy the commands to submit a document, run a load test, list results, and pull dead letters |
 
-Set these once in your shell (from the repository root):
+Set these once in your shell (from the sample folder):
 
 ```sh
 INBOX=$(terraform output -raw inbox_bucket)
@@ -49,9 +49,9 @@ terraform output
 | **Cloud Run → Worker pools** | `agents-coordinator`, `agents-specialist`, `agents-evaluator`, each with a green check, scaling **Manual**, and 0 instances. Worker pools have no URL; that's expected. |
 | **Cloud Run → Services** | `agents-crema` with a green check and 1 instance. |
 | **Cloud Run → Services → agents-crema → Logs** | Every ~15 seconds: `[METRIC-PROVIDER] Starting metric collection cycle`, then `[SCALER] Recommended instances ...` = 0 for each worker pool. **If you see permission or config errors here, stop and fix them first** (see [Troubleshooting](#troubleshooting)). |
-| **Pub/Sub → Subscriptions** | `agents-coordinator`, `agents-specialist`, `agents-evaluator` (pull, dead lettering on), and `agents-dlq`. |
+| **Pub/Sub → Subscriptions** | `agents-coordinator`, `agents-specialist`, `agents-evaluator` (pull, dead lettering on), `agents-dlq`, and `agents-dlq-handler`. |
 | **Firestore → Databases** | `agent-tasks-<suffix>` (Native mode), empty. The suffix is a deployment timestamp (`terraform output firestore_database`). |
-| **Cloud Storage → Buckets** | `<project>-agents-inbox` and `<project>-agents-outbox`, empty. |
+| **Cloud Storage → Buckets** | `<project>-agents-inbox`, `<project>-agents-outbox`, and `<project>-agents-work`, empty. `<project>-agents-knowledge`, with the playbook files. |
 | **Parameter Manager** (search for it in the console) | `agents-crema-config` (global), version `1`. Open it to see the rendered scaling rules. |
 
 ---
@@ -68,16 +68,16 @@ Then watch the dashboard (refresh it, or set auto-refresh) and the Firestore `jo
 
 ### What happens, and when
 
-Times are from the upload with `min_instances = 0`. With `min_instances = 1`, the whole job finishes in a few minutes, mostly limited by how long each contract review takes.
+Times are approximate, with `min_instances = 0`. With `min_instances = 1`, the whole job finishes in a few minutes, mostly limited by how long each contract review takes.
 
-| ~Time | Stage | Dashboard and Firestore show | Agent log events (dashboard logs panel) |
+| When | Stage | Dashboard and Firestore show | Agent log events (dashboard logs panel) |
 |---|---|---|---|
-| 0 min | Upload; the event lands on `agents-intake` | coordinator backlog 1 (after the ~2 min metric lag) | none yet |
-| 2–4 min | CREMA scales **coordinator 0 → 1**. It unpacks the ZIP file, identifies each contract, and creates **one task per contract** | coordinator instances 1 | `worker started` → `job created {"use_case": "contract_review", "tasks": 6}` → `tasks published {"published": 6}` |
+| Upload | Upload; the event lands on `agents-intake` | coordinator backlog 1 (after the ~2 min metric lag) | none yet |
+| 5–7 min after the upload | CREMA scales **coordinator 0 → 1**. It unpacks the ZIP file, identifies each contract, and creates **one task per contract** | coordinator instances 1 | `worker started` → `job created {"use_case": "contract_review", "tasks": 6}` → `tasks published {"published": 6}` |
 | | Job appears in Firestore | job `in_progress`, `0/6 done` | |
-| 4–8 min | specialist backlog 6 → CREMA scales **specialist 0 → 2** (6 ÷ 4 per instance). Each specialist reviews a whole contract against 10 clause types, with several playbook lookups. Expect **a minute or more per contract** | specialist instances up to 2 | `task completed {"overall_risk": "high", "high": 2, "medium": 1}`, ×6 |
-| 6–12 min | evaluator backlog grows → **evaluator 0 → 1..2** | evaluator instances > 0, `n/6 done` rising | `task reviewed {"verdict": "approved" or "needs_review"}`, ×6 |
-| last review | The evaluator that reviews the last contract assembles the report | job `awaiting_review`, `6/6 done, 3 flagged`, output `gs://...` | `result assembled {"output_uri": ..., "flagged": 3}` |
+| A few minutes after the tasks are published | specialist backlog 6 → CREMA scales **specialist 0 → 2** (6 ÷ 4 per instance). Each specialist reviews a whole contract against 10 clause types, with several playbook lookups. Expect **a minute or more per contract** | specialist instances up to 2 | `task completed {"overall_risk": "high", "high": 2, "medium": 1}`, ×6 |
+| A few minutes after the first result | evaluator backlog grows → **evaluator 0 → 1..2** | evaluator instances > 0, `n/6 done` rising | `task reviewed {"verdict": "approved" or "needs_review"}`, ×6 |
+| Last review | The evaluator that reviews the last contract assembles the report | job `awaiting_review`, `6/6 done, 5 flagged`, output `gs://...` | `result assembled {"output_uri": ..., "flagged": 5}` |
 | +3–5 min | Backlogs are 0, so CREMA scales **every pool back to 0** | all instances 0 | `worker stopped` |
 
 Each worker pool scales separately. You'll see the specialist pool busy while the coordinator is already back at 0. That's the core claim of the architecture. Note how long each `task completed` takes after its contract was published. These longer tasks are the case where worker pools beat services with push.
@@ -93,18 +93,19 @@ gcloud storage cat "gs://$OUTBOX/cymbal-robotics-contracts-*-risk-report.md"
 **Expected risk report:**
 - A header with `Contracts reviewed: 6`, the number of findings by risk level, and `Contracts that need lawyer review: N`, followed by a summary table with one row per contract (type, overall risk, high and medium counts, status).
 - For each contract: a summary, then the findings, each with its risk level, clause type, section, explanation, and the **exact quote** from the contract.
-- Expect **3 contracts marked NEEDS LAWYER REVIEW** (high risk):
+- Expect about **5 contracts marked NEEDS LAWYER REVIEW** (high risk). Three have risky clauses:
   - **Customer agreement (Brightline Retail):** termination on change of control (section 4.1), and 15-day termination for convenience (3.2).
   - **Supplier agreement (Altamira Manufacturing):** worldwide 5-year exclusivity that binds affiliates (2.1), one-sided indemnity that includes the supplier's own negligence (4.1). Medium: 5-year auto-renewal with 12 months' notice (3.2), and foreign arbitration at the buyer's cost (5.1).
   - **Software license (Meridian Analytics):** no assignment even in a merger (2.1), unlimited liability (5.1), and personal data with no data protection terms (absent clause).
-- Expect the **NDA, office lease, and logistics agreement** to be low risk and usually `Approved`. The logistics agreement might get a low or medium rating for its one-year auto-renewal.
+- Two are flagged for what they leave out. The **NDA (Orion Software)** and the **office lease (Harbor Point)** have no limitation-of-liability clause, which the playbook rates as high risk (`knowledge-base/contract_review/limitation-of-liability.md`). Their other clauses are mostly low risk. To treat a missing cap differently for these contract types, edit that file and run `terraform apply`.
+- Expect the **logistics agreement (Quantum Freight)** to be low risk and usually `Approved`. It might get a low or medium rating for its one-year auto-renewal.
 - Exact ratings vary between runs, because the agents are LLMs. Every quote, though, is checked in code against the contract text. If a quote isn't found, the contract is flagged with `Quoted text not found in the contract for: ...`.
 
 **In the console:**
 
 | Where | What you should see |
 |---|---|
-| **Firestore → agent-tasks-<suffix> → `jobs`** (`terraform output firestore_database`) | One document. Its fields: `status: "awaiting_review"`, `total: 6`, `completed: 6`, `flagged: 3`, `output_uri`. Open the `tasks` subcollection: 6 documents (`t001`–`t006`), each with `input` (name, text, contract_type, counterparty), `status: "reviewed"`, `result` (findings, overall_risk, summary), `verdict`, `issues`. |
+| **Firestore → agent-tasks-<suffix> → `jobs`** (`terraform output firestore_database`) | One document. Its fields: `status: "awaiting_review"`, `total: 6`, `completed: 6`, `flagged: 5`, `output_uri`. Open the `tasks` subcollection: 6 documents (`t001`–`t006`), each with `input_uri` (the task's input in the work bucket), `label` (the contract's file name), `status: "reviewed"`, `result` (findings, overall_risk, summary), `verdict`, `issues`. |
 | **Cloud Run → Worker pools → agents-specialist → Metrics** | **Instance count** rising to 2 and falling back to 0. The CPU chart shows activity only while instances exist. |
 | **Cloud Run → Worker pools → agents-specialist → Logs** | JSON log lines, one per contract, with `job_id`, `task_id`, `overall_risk`, `high`, `medium`. |
 | **Cloud Run → Services → agents-crema → Logs** | `Recommended instances` for `agents-specialist` going 0 → 2 → 0. |
@@ -131,7 +132,7 @@ Watch **Backlog per agent**, **Worker pool instances**, and **CREMA requested in
 - **Jobs:** all 10 end as `awaiting_review`, and the outbox has 10 risk reports.
 - **Afterwards:** every pool returns to 0.
 
-**What to note for the RA:**
+**What to note:**
 - Time from first upload to last file.
 - Peak instances per pool.
 - How long backlog waited before scale-up (Pub/Sub **Oldest unacked message age**).
@@ -177,7 +178,7 @@ gcloud storage cp samples/contract_review/cymbal-robotics-contracts.zip gs://$IN
 
 **Expect:**
 - The coordinator logs `task handler failed; nacking for retry`, with a stack trace ending in a model-not-found error. It retries with increasing backoff (10 s, then up to 600 s).
-- After 5 attempts (`max_delivery_attempts`), the message moves to the DLQ:
+- After 10 attempts (`max_delivery_attempts`), the message moves to the DLQ:
 
   ```sh
   gcloud pubsub subscriptions pull agents-dlq --limit 5 --auto-ack
@@ -201,8 +202,7 @@ Restore `model`, apply, and re-upload to recover.
 Enable it in `terraform.tfvars` and apply:
 
 ```hcl
-enable_model_armor = true
-model_location     = "us-central1"   # inline screening needs a regional endpoint
+enable_model_armor = true   # document screening; works with any model_location
 ```
 
 ```sh
@@ -220,12 +220,14 @@ gcloud storage cp samples/prompt-injection-test.md gs://$INBOX/
 
 | Where | What you should see |
 |---|---|
-| **Security → Model Armor** | The `agents-documents` template, and the floor settings with the Agent Platform integration enabled |
+| **Security → Model Armor** | The `agents-documents` template |
 | **Firestore → agent-tasks-<suffix> → `jobs`** (`terraform output firestore_database`) | The blocked job: `status: "blocked"`, `blocked_reason`, `blocked_filters` |
 | **Logs Explorer**, query `resource.type="cloud_run_worker_pool" jsonPayload.message:"Model Armor"` | Blocked documents and any blocked model calls |
-| **Logs Explorer**, query `protoPayload.serviceName="modelarmor.googleapis.com"` or the Model Armor sanitization logs | Sanitization results for both layers |
+| **Logs Explorer**, query `protoPayload.serviceName="modelarmor.googleapis.com"` or the Model Armor sanitization logs | Sanitization results |
 
-The test document is blocked at the document layer, before any Gemini call. To see inline screening on its own, set `model_armor_enforcement = "INSPECT_ONLY"` and check the Model Armor logs while the normal sample runs.
+The test document is blocked at the document layer, before any Gemini call.
+
+**Inline screening of model calls** is a separate, optional layer (`model_armor_inline_screening = true`). It needs a regional `model_location` for every agent, and a model that's offered in that region. The default model, Gemini 3.8 Flash, is offered only on `global`, `us`, and `eu`, so choose another model first. To see this layer on its own, also set `model_armor_enforcement = "INSPECT_ONLY"` and check the Model Armor logs while the normal sample runs. The floor settings apply to every Gemini call in the project.
 
 ## 6. Model calls and traces in the console
 
@@ -251,15 +253,15 @@ Tracing is built into the agents and switched on by Terraform (`enable_tracing =
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Backlog > 0 for over 5 minutes, but instances stay 0 | CREMA isn't scaling | Check the **agents-crema** logs. A `PERMISSION_DENIED` usually means IAM propagation: wait, or re-run `terraform apply`. Config errors mean the parameter version is wrong; bump `crema_config_version` and apply. |
+| Backlog > 0 for over 10 minutes, but instances stay 0 | CREMA isn't scaling | Check the **agents-crema** logs. A `PERMISSION_DENIED` usually means IAM propagation: wait, or re-run `terraform apply`. Config errors mean the parameter version is wrong; bump `crema_config_version` and apply. |
 | CREMA logs show the old scaling limits | CREMA reads a pinned config version | Bump `crema_config_version` after changing `agents`. |
 | Instances start, then logs show `ImportError` or crash at startup (the agents load at startup, so dependency errors appear immediately) | Library version mismatch (`requirements.txt` uses minimum versions) | Check the first log lines of the worker pool, pin versions in `app/requirements.txt`, and apply (this rebuilds the image). |
 | `handler failed` with `403` or `PERMISSION_DENIED` on Vertex AI or `aiplatform` | Model access or IAM | Confirm the model ID is available in `model_location`, and that the agent service account has `roles/aiplatform.user`. |
 | `handler failed` with `404 ... database` | Firestore isn't ready, or the name doesn't match | Check that **Firestore → agent-tasks-<suffix>** exists and that `FIRESTORE_DATABASE` is set on the worker pool. |
-| Job stuck at `n/N done` with `n < N` | Some tasks are failing | Open `logs_url` with `severity>=ERROR`, and check `agents-dlq`. Failing tasks end in the DLQ after 5 attempts. |
+| Job stuck at `n/N done` with `n < N` | Some tasks are failing | Open `logs_url` with `severity>=ERROR`, and check `agents-dlq`. Failing tasks end in the DLQ after 10 attempts. |
 | Job stuck in `assembling` | Writing to the outbox failed | Check the evaluator logs for a storage error. Any redelivered review message for that job retries the assembly. |
 | Apply fails granting `roles/modelarmor.user` to the Agent Platform service agent | The service agent doesn't exist yet | Run `terraform apply` again. Making any Gemini call in the project also creates it |
-| Apply fails: "Model Armor's Agent Platform integration supports regional endpoints only" | `model_location = "global"` | Set `model_location` to a region such as `us-central1` |
+| Apply fails: "Model Armor inline screening supports regional model endpoints only" | `model_armor_inline_screening = true` with a `global`, `us`, or `eu` model location | Set `model_location` to a region where your model is offered, or set `model_armor_inline_screening = false` |
 | Gemini response code `404` on the dashboard, or `Publisher model ... was not found` in the logs | The model isn't offered in `model_location` (for example, Gemini 3.8 Flash is offered only on `global`, `us`, and `eu`) | Set `model_location = "global"`, or pick a model that's available in your region |
 | Every job is `blocked` | Filters too strict for your documents | Raise `model_armor_confidence_level` to `HIGH`, or check `blocked_filters` on the job |
 | Nothing happens after upload | The notification didn't fire, or the file type was skipped | Accepted file types are `.zip`, `.md`, and `.txt`. Others log `skipping unsupported file`. If you set `inbox_object_prefix`, upload under that prefix. |

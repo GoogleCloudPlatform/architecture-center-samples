@@ -12,13 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# All settings for the POC. Set values in terraform.tfvars; only project_id is required.
+# All settings for the sample. Set values in terraform.tfvars; only project_id is required.
 
 # ---------------------------------------------------------------------------
 # Project and location
 # ---------------------------------------------------------------------------
 variable "project_id" {
-  description = "Project to deploy the POC into."
+  description = "Project to deploy the sample into."
   type        = string
 }
 
@@ -51,7 +51,7 @@ variable "enable_apis" {
 }
 
 variable "deletion_protection" {
-  description = "Deletion protection for the worker pools, the CREMA service, and the Firestore database. Keep false for a POC so `terraform destroy` works."
+  description = "Deletion protection for the worker pools, the CREMA service, and the Firestore database. Keep false for testing so `terraform destroy` works."
   type        = bool
   default     = false
 }
