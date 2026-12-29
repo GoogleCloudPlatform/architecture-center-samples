@@ -17,6 +17,7 @@ With ENABLE_TRACING=true, each message is a span in Cloud Trace that contains
 the ADK agent, model, and tool spans (see tracing.py).
 """
 
+import concurrent.futures
 import json
 import logging
 import os
@@ -25,6 +26,7 @@ import sys
 
 from google.cloud import pubsub_v1
 
+import common
 import tracing
 from inflight import InFlight
 
@@ -95,10 +97,9 @@ def _process(kind: str, handle, message) -> None:
     attributes = dict(message.attributes)
     ids = {}
     if ROLE != "coordinator" or kind == "dead letter":
-        try:
-            ids = json.loads(message.data)
-        except ValueError:
-            pass
+        # Never raises: an exception outside the handler's try block below would
+        # make the client library end the whole stream, not just fail this message.
+        ids = common.message_ids(message.data)
     span_attributes = {
         "role": ROLE,
         "job_id": ids.get("job_id") or attributes.get("job_id"),
@@ -120,6 +121,22 @@ def _process(kind: str, handle, message) -> None:
                 **fields, "job_id": span_attributes["job_id"],
                 "task_id": span_attributes["task_id"]}})
             message.nack()
+
+
+def wait_for_streams(futures: list, stop) -> bool:
+    """Blocks until every stream ends. If one fails, stops the others. Returns True on failure.
+
+    Waits on all the streams at once: the evaluator has two, and waiting on them
+    in order would hide a failure of the second one while the first one runs.
+    """
+    concurrent.futures.wait(futures, return_when=concurrent.futures.FIRST_COMPLETED)
+    if any(f.done() and f.exception() is not None for f in futures):
+        stop()
+    concurrent.futures.wait(futures)
+    errors = [f.exception() for f in futures if f.exception() is not None]
+    for exc in errors:
+        log.error("subscription stream failed", exc_info=exc)
+    return bool(errors)
 
 
 def main() -> None:
@@ -154,13 +171,11 @@ def main() -> None:
     # and stop pulling. See inflight.py.
     signal.signal(signal.SIGTERM, stop)
     with subscriber:
-        for f in futures:
-            try:
-                f.result()
-            except Exception:
-                stop()
+        failed = wait_for_streams(futures, stop)
     tracing.shutdown()
     log.info("worker stopped")
+    if failed:
+        sys.exit(1)  # report the failure to Cloud Run instead of a clean exit
 
 
 if __name__ == "__main__":

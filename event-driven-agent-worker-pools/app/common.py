@@ -54,6 +54,17 @@ def parse_intake(data: bytes, attrs: dict) -> Optional[Intake]:
     return Intake(bucket, name, generation)
 
 
+def message_ids(data: bytes) -> dict:
+    """The job_id and task_id in a message between agents, or {} if it's malformed. Never raises."""
+    try:
+        body = json.loads(data or b"null")
+    except ValueError:
+        return {}
+    if not isinstance(body, dict):
+        return {}
+    return {k: body[k] for k in ("job_id", "task_id") if isinstance(body.get(k), str)}
+
+
 def job_id(bucket: str, name: str, generation: str) -> str:
     """Deterministic job ID, so a redelivered upload event maps to the same job."""
     return hashlib.sha1(f"{bucket}/{name}#{generation}".encode()).hexdigest()[:20]

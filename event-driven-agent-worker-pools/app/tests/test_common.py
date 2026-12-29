@@ -19,6 +19,13 @@ class CommonTest(unittest.TestCase):
     def test_task_id(self):
         self.assertEqual(common.task_id(7), "t007")
 
+    def test_message_ids(self):
+        self.assertEqual(common.message_ids(b'{"job_id": "j1", "task_id": "t001"}'),
+                         {"job_id": "j1", "task_id": "t001"})
+        for data in (b"", b"not json", b"\xff", b"5", b"null", b"[]", b'"text"', b"{}",
+                     b'{"job_id": 5, "task_id": null}'):
+            self.assertEqual(common.message_ids(data), {}, data)
+
     def test_parse_intake_storage_notification(self):
         attrs = {"eventType": "OBJECT_FINALIZE", "bucketId": "inbox", "objectId": "dir/a.zip",
                  "objectGeneration": "17"}

@@ -8,6 +8,12 @@ import zipfile
 CONTRACT_SUFFIXES = (".md", ".txt")
 RISK_ORDER = {"high": 0, "medium": 1, "low": 2, "none": 3}
 WS_RE = re.compile(r"\s+")
+# Typographic quotes to their plain equivalents, so quotes match whatever style
+# the contract or the model uses.
+PLAIN_QUOTES = str.maketrans({
+    "\u201c": '"', "\u201d": '"', "\u201e": '"', "\u201f": '"',
+    "\u2018": "'", "\u2019": "'", "\u201a": "'", "\u201b": "'",
+})
 
 
 def unpack(content: bytes, mime: str, name: str) -> list:
@@ -21,7 +27,8 @@ def unpack(content: bytes, mime: str, name: str) -> list:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             for info in sorted(archive.infolist(), key=lambda i: i.filename):
                 path = pathlib.PurePosixPath(info.filename)
-                if info.is_dir() or path.name.startswith(".") or "__MACOSX" in path.parts:
+                hidden = any(part.startswith(".") for part in path.parts)
+                if info.is_dir() or hidden or "__MACOSX" in path.parts:
                     continue
                 if path.suffix.lower() in CONTRACT_SUFFIXES:
                     text = archive.read(info).decode("utf-8", errors="replace").strip()
@@ -35,8 +42,7 @@ def unpack(content: bytes, mime: str, name: str) -> list:
 def _normalize(text: str) -> str:
     if not isinstance(text, str):
         return ""
-    return WS_RE.sub(" ", text.replace("\u201c", '"').replace("\u201d", '"')
-                     .replace("\u2019", "'")).strip().lower()
+    return WS_RE.sub(" ", text.translate(PLAIN_QUOTES)).strip().lower()
 
 
 def quote_found(quote: str, text: str) -> bool:
@@ -62,7 +68,7 @@ def render_report(job: dict, tasks: list) -> str:
     rows, details = [], []
     counts = {"high": 0, "medium": 0, "low": 0}
     for t in tasks:
-        res = t.get("result", {})
+        res = t.get("result") or {}
         name = t.get("label") or t["id"]
         findings = sorted(res.get("findings", []), key=lambda f: RISK_ORDER.get(f.get("risk"), 3))
         risky = [f for f in findings if f.get("risk") in counts]

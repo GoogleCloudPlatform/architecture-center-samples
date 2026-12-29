@@ -32,6 +32,15 @@ class UnpackTest(unittest.TestCase):
         names = [c["name"] for c in logic.unpack(buf.getvalue(), "application/zip", "x.zip")]
         self.assertEqual(names, ["a.md", "b.txt"])
 
+    def test_zip_skips_files_in_hidden_folders(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr(".github/workflows/test.md", "junk")
+            z.writestr("set/.cache/b.txt", "junk")
+            z.writestr("./set/a.md", "Contract A")
+        names = [c["name"] for c in logic.unpack(buf.getvalue(), "application/zip", "x.zip")]
+        self.assertEqual(names, ["a.md"])
+
     def test_single_file_is_one_contract(self):
         out = logic.unpack(b"Some contract", "text/markdown", "path/nda.md")
         self.assertEqual(out, [{"name": "nda.md", "text": "Some contract"}])
@@ -52,6 +61,11 @@ class VerificationTest(unittest.TestCase):
         self.assertFalse(logic.quote_found(None, self.TEXT))
         self.assertFalse(logic.quote_found(123, self.TEXT))
 
+    def test_quote_found_ignores_quote_style(self):
+        text = "The \u2018Supplier\u2019 and the \u201cBuyer\u201d agree."
+        self.assertTrue(logic.quote_found("the 'Supplier' and the \"Buyer\"", text))
+        self.assertTrue(logic.quote_found("the \u201aSupplier\u201b and the \u201eBuyer\u201f", text))
+
     def test_unverified_quotes(self):
         findings = [
             {"clause_type": "change-of-control", "risk": "high", "quote": "Customer may terminate immediately."},
@@ -67,6 +81,12 @@ class VerificationTest(unittest.TestCase):
 
 
 class ReportTest(unittest.TestCase):
+    def test_render_report_with_a_missing_or_null_result(self):
+        for task in ({"id": "t001"}, {"id": "t001", "result": None}):
+            md = logic.render_report({"id": "job1"}, [task])
+            self.assertIn("_No review produced._", md)
+            self.assertIn("NEEDS LAWYER REVIEW", md)
+
     def test_render_report(self):
         md = logic.render_report({"id": "job1", "source_name": "set.zip"}, [
             {"id": "t001", "label": "a.md", "verdict": "needs_review",

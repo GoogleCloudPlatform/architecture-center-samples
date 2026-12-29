@@ -167,6 +167,25 @@ class DeadLetterTest(unittest.TestCase):
             self.dead_letter("specialist", {"job_id": "j1", "task_id": "t1"})
         self.assertEqual(self.state.get_job("j1")["status"], "failed")
 
+    def test_malformed_dead_letter_is_logged_and_acked(self):
+        # The dead-letter subscription has no dead-letter topic of its own, so raising
+        # here would retry the message until its retention expires.
+        for data in (b"not json", b"5", b"null", b"[]", b'{"job_id": "j1"}'):
+            with self.assertLogs("worker", level="ERROR") as logs:
+                self.dead_letter("specialist", data)
+            self.assertIn("rejected malformed dead letter", logs.output[0])
+        self.assertEqual(self.state.jobs, {})
+
+    def test_empty_result_is_flagged_without_calling_the_evaluator_agent(self):
+        for i, result in enumerate((None, {})):
+            job_id = f"job{i}"
+            self.state.add_job(job_id, 1)
+            self.state.tasks[(job_id, "t1")].update(status="worked", result=result)
+            self.pipeline.use_case.review = mock.Mock()
+            self.pipeline.evaluator(json.dumps({"job_id": job_id, "task_id": "t1"}).encode(), {})
+            self.pipeline.use_case.review.assert_not_called()
+            self.assertEqual(self.state.get_task(job_id, "t1")["verdict"], "needs_review")
+
     def test_unknown_source_is_ignored(self):
         with self.assertLogs("worker", level="WARNING"):
             self.dead_letter("other", {"job_id": "j1", "task_id": "t1"})

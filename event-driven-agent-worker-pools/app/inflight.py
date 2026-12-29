@@ -18,7 +18,7 @@ task already done and does nothing.
 
 Every redelivery counts toward the dead-letter policy's max_delivery_attempts,
 so set that limit high enough that tasks interrupted by scale-in aren't
-dead-lettered (see terraform/variables.tf).
+dead-lettered (see variables.tf).
 
 No Google Cloud imports, so this module is unit tested.
 """

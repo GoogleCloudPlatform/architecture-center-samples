@@ -198,7 +198,7 @@ Restore `model`, apply, and re-upload to recover.
 
 ## 5. Model Armor (optional)
 
-Enable it in `terraform/terraform.tfvars` and apply:
+Enable it in `terraform.tfvars` and apply:
 
 ```hcl
 enable_model_armor = true

@@ -242,7 +242,9 @@ def evaluator(data: bytes, attrs: dict) -> None:
     if task["status"] != "worked":
         raise ValueError(f"task {job_id}/{tid} hasn't been worked yet")
 
-    result = task.get("result", {})
+    # Never send an empty result to the review: with no findings to check, the code
+    # checks pass, so the model alone could approve a contract nobody reviewed.
+    result = task.get("result") or {"failed": "The specialist agent saved no result."}
     if result.get("blocked") or result.get("failed"):
         review = {"verdict": "needs_review", "issues": [result.get("blocked") or result["failed"]]}
     else:
@@ -292,8 +294,15 @@ def dead_letter(data: bytes, attrs: dict) -> None:
               f"{attrs.get(DLQ_ATTEMPTS, 'several')} delivery attempts. Check the logs and rerun.")
 
     if role in ("specialist", "evaluator"):
-        msg = json.loads(data)
-        _fail_task(msg["job_id"], msg["task_id"], reason)
+        ids = common.message_ids(data)
+        if not ids.get("job_id") or not ids.get("task_id"):
+            # Retrying can't fix a malformed message, and this subscription has no
+            # dead-letter topic of its own. Log it and acknowledge it. The
+            # <prefix>-dlq subscription keeps a copy for inspection.
+            log.error("rejected malformed dead letter", extra={"json_fields": {
+                "source_subscription": source, "size": len(data or b"")}})
+            return
+        _fail_task(ids["job_id"], ids["task_id"], reason)
     elif role == "coordinator":
         intake = _intake(data, attrs)
         if intake is None:
