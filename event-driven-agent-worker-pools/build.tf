@@ -30,10 +30,8 @@ locals {
   built_image = "${var.region}-docker.pkg.dev/${var.project_id}/agent-worker-pools/agents:${local.app_hash}"
   app_image   = local.build_image ? local.built_image : var.app_image
 
-  build_sa = coalesce(
-    var.cloud_build_service_account,
-    "${data.google_project.this.number}-compute@developer.gserviceaccount.com",
-  )
+  # Cloud Build runs as the Compute Engine default service account.
+  build_sa = "${data.google_project.this.number}-compute@developer.gserviceaccount.com"
 }
 
 resource "google_artifact_registry_repository" "app" {
@@ -55,6 +53,8 @@ resource "google_project_iam_member" "build_sa" {
   project = var.project_id
   role    = each.value
   member  = "serviceAccount:${local.build_sa}"
+
+  depends_on = [google_project_service.apis]
 }
 
 resource "terraform_data" "app_build" {

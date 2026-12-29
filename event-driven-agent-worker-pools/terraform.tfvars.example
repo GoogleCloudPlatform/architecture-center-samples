@@ -7,7 +7,7 @@
 project_id = "example-project-id"
 region     = "us-central1"   # for every regional resource
 # name_prefix         = "agents"  # prefix for all resource names (2-16 chars)
-# labels              = { app = "agent-worker-pools", purpose = "poc" }
+# labels              = { app = "agent-worker-pools" }
 # deletion_protection = false  # true protects worker pools, CREMA, Firestore, and buckets with files
 
 # --- Model -----------------------------------------------------------------
@@ -18,7 +18,6 @@ region     = "us-central1"   # for every regional resource
 # --- Use case --------------------------------------------------------------
 # use_case = "contract_review"   # package under app/usecases/ with the agents and prompts
 
-
 # --- Model Armor (optional) ------------------------------------------------
 # enable_model_armor               = false # screens uploaded documents before any agent reads them (any model_location)
 # model_armor_inline_screening    = false   # also screen every Gemini call; needs a REGIONAL model_location
@@ -26,6 +25,7 @@ region     = "us-central1"   # for every regional resource
 # model_armor_enforcement          = "INSPECT_AND_BLOCK" # or INSPECT_ONLY
 # model_armor_confidence_level     = "MEDIUM_AND_ABOVE"  # LOW_AND_ABOVE, MEDIUM_AND_ABOVE, HIGH
 # model_armor_manage_floor_setting = true                # false if your org manages floor settings
+
 # --- Agents: one worker pool each (instance size, scaling, model) ------------
 # All three keys are required if you set this; omitted fields use defaults
 # (min 0, max 5, 4 messages/instance, concurrency 4, cpu "1", memory "1Gi", model = var.model,
@@ -63,4 +63,3 @@ region     = "us-central1"   # for every regional resource
 
 # --- Image build -------------------------------------------------------------
 # app_image                   = null         # set to skip the Cloud Build step
-# cloud_build_service_account = null         # default: Compute Engine default SA

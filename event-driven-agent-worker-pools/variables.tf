@@ -41,7 +41,7 @@ variable "name_prefix" {
 variable "labels" {
   description = "Labels applied to resources that support them."
   type        = map(string)
-  default     = { app = "agent-worker-pools", purpose = "poc" }
+  default     = { app = "agent-worker-pools" }
 }
 
 variable "deletion_protection" {
@@ -263,12 +263,6 @@ variable "alert_notification_channels" {
 # ---------------------------------------------------------------------------
 variable "app_image" {
   description = "Use this image instead of building ./app with Cloud Build."
-  type        = string
-  default     = null
-}
-
-variable "cloud_build_service_account" {
-  description = "Service account Cloud Build runs as. Defaults to the Compute Engine default service account."
   type        = string
   default     = null
 }

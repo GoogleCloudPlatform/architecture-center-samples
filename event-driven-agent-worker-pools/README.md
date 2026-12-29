@@ -1,152 +1,163 @@
-# Event-driven multi-agent AI architecture for long-running tasks using Cloud Run worker pools
+# Event-driven multi-agent AI on Cloud Run worker pools
 
-This sample provides a deployable Terraform implementation for the Google Cloud Architecture Center reference architecture *Event-driven multi-agent AI architecture for long-running tasks using Cloud Run worker pools*.
+This sample deploys AI agents that work in the background. You upload a set of contracts, the agents review them in parallel, and a risk report appears in a Cloud Storage bucket. Each agent type runs in its own Cloud Run worker pool and scales to zero when there's no work.
 
-In this architecture, specialized AI agents (built with the Agent Development Kit and Gemini) run as background consumers on Cloud Run worker pools, hand off work through Pub/Sub, track idempotent job and task state in Firestore, and scale on their own subscription backlogs with Cloud Run External Metrics Autoscaling (CREMA). The code separates the generic pipeline (`app/`) from the sample **contract risk review** use case (`app/usecases/contract_review/`), so you can swap in your own agents, prompts, and knowledge base.
+It accompanies the Cloud Architecture Center reference architecture *Event-driven multi-agent AI architecture for long-running tasks using Cloud Run worker pools*.
 
 > [!NOTE]
-> The code in this repository is for reference and testing purposes only and is not intended for production use without modification.
+> This sample is for learning and testing. It isn't intended for production use.
 
-## Architecture overview
+## How it works
 
+1. You upload contracts to the **inbox** bucket, which publishes a Pub/Sub message.
+2. The **coordinator** agent identifies each contract and creates one task per contract.
+3. **Specialist** agents review the contracts in parallel against a playbook of risk rules.
+4. The **evaluator** agent checks each review. After the last one, it writes the report to the **outbox** bucket.
+
+Pub/Sub carries the work between agents, and Firestore tracks its progress. Cloud Run External Metrics Autoscaling (CREMA) starts and stops agent instances based on how many messages are waiting.
+
+## Before you begin
+
+You need:
+
+- A Google Cloud project with [billing enabled](https://cloud.google.com/billing/docs/how-to/verify-billing-enabled). Use a test project, so that cleanup is easy.
+- The **Owner** role on that project.
+- [Cloud Shell](https://shell.cloud.google.com), which already has the tools and credentials that you need.
+
+<details>
+<summary>Using your own machine instead of Cloud Shell</summary>
+
+Install [Terraform](https://developer.hashicorp.com/terraform/install) 1.5 or later, the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install), and Python 3. Then sign in twice: the first command is for `gcloud`, and the second is for Terraform.
+
+```bash
+gcloud auth login
+gcloud auth application-default login
 ```
-event source -> inbox bucket -> <prefix>-intake topic
-(upload)                             | pull
-                                     v
-                     +------------------------------+   Firestore (agent-tasks)
-                     | coordinator worker pool      |--> jobs/{id}, jobs/{id}/tasks/{id}
-                     | plans the job, writes inputs |   state + idempotency
-                     | to work bucket (claim check) |
-                     +--------------+---------------+
-                                    | fan-out: one message per task
-                                    v <prefix>-tasks topic (pull)
-                     +------------------------------+
-                     | specialist worker pool       |   Cloud Storage remote MCP server
-                     | completes one long task      |   (read-only playbook lookups)
-                     +--------------+---------------+
-                                    v <prefix>-review topic (pull)
-                     +------------------------------+
-                     | evaluator worker pool        |   fan-in: last reviewer assembles
-                     | reviews one task             |   final report -> outbox bucket
-                     +------------------------------+
 
-CREMA (Cloud Run service) -- polls each subscription backlog --> scales each worker pool (0..N)
-Every subscription -- after max_delivery_attempts --> <prefix>-dlq --> evaluator flags failed tasks
-```
+</details>
 
-| Role | Consumes | Does | Produces |
-| --- | --- | --- | --- |
-| **Coordinator** | `agents-intake` | Screens uploads with Model Armor (optional), splits the job into tasks, stores large task inputs in the work bucket (claim-check pattern), and records job/task metadata in Firestore | One message per task (`agents-tasks`) |
-| **Specialist** | `agents-tasks` | Reviews one contract against 10 clause types using the playbook through the Google-managed Cloud Storage remote MCP server | One review request per task (`agents-review`) |
-| **Evaluator** | `agents-review` and `agents-dlq-handler` | Verifies quotes in code, reviews risk ratings, handles dead-lettered tasks, and assembles the final risk report when the last task completes | Assembled Markdown report in `outbox` |
+**Cost:** you pay for the resources while they're deployed. The autoscaler runs one small Cloud Run instance all the time, and each contract uses several Gemini calls. [Clean up](#clean-up) when you're done.
 
-## Prerequisites
+## Deploy
 
-We recommend using [Cloud Shell](https://cloud.google.com/docs/terraform/install-configure-terraform#cloud-shell), which comes pre-configured with Terraform, `gcloud`, and authentication.
-
-If running locally, ensure you have:
-
-- **Google Cloud project** with billing enabled.
-- **IAM permissions:** Owner (or Editor plus Project IAM Admin) on the target project so Terraform can enable APIs, create service accounts, and configure least-privilege IAM bindings.
-- **Tools:** [Terraform](https://developer.hashicorp.com/terraform/install) 1.5 or later, and the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) (`gcloud`) authenticated to your project (used by Terraform's Cloud Build step to build `./app`).
-- **Python 3.12+** (optional, for running the local unit tests).
-
-## Deployment
-
-### 1. Clone and configure
+**1. Get the code.**
 
 ```bash
 git clone https://github.com/GoogleCloudPlatform/architecture-center-samples.git
 cd architecture-center-samples/event-driven-agent-worker-pools
-cp terraform.tfvars.example terraform.tfvars
 ```
 
-Edit `terraform.tfvars` and set `project_id` to your Google Cloud project ID. Review optional settings (such as `region`, `model`, `model_location`, `enable_model_armor`, and per-agent scaling limits in `agents`).
+**2. Choose your project.** Replace `example-project-id` with your project ID.
 
-### 2. Initialize, plan, and apply
+```bash
+export PROJECT_ID=example-project-id
+gcloud config set project $PROJECT_ID
+echo "project_id = \"$PROJECT_ID\"" > terraform.tfvars
+```
+
+**3. Enable the APIs that Terraform needs to start.** Terraform enables the rest.
+
+```bash
+gcloud services enable cloudresourcemanager.googleapis.com serviceusage.googleapis.com compute.googleapis.com
+```
+
+**4. Deploy.** Review the plan, and enter `yes` to continue. This takes a few minutes.
 
 ```bash
 terraform init
-terraform plan
 terraform apply
 ```
 
-Enter `yes` when prompted. Terraform enables the required Google Cloud APIs, builds the container image in `./app` with Cloud Build, uploads the sample playbook in `knowledge-base/contract_review/`, and deploys all resources.
+When it finishes, Terraform prints the bucket names and links to the dashboard, logs, and job status.
 
-> [!NOTE]
-> If the first `terraform apply` fails while newly enabled APIs or service agents propagate, wait a minute and run `terraform apply` again.
+> [!TIP]
+> If `apply` fails with a permission or "API not enabled" error, wait a minute and run it again. New APIs and permissions can take a short time to become active.
 
-## Testing the deployment
+## Try it
 
-For a full walkthrough (including load testing, idempotency, dead-letter handling, Model Armor blocking, and Cloud Trace inspection), see [TESTING.md](TESTING.md).
-
-Quick end-to-end smoke test using the 6 synthetic contracts in `samples/contract_review/cymbal-robotics-contracts.zip`:
+**1. Upload the sample contracts.** This bundles six fictional contracts and starts one job.
 
 ```bash
-INBOX=$(terraform output -raw inbox_bucket)
-OUTBOX=$(terraform output -raw outbox_bucket)
+python3 -m zipfile -c contracts.zip samples/contract_review/contracts/*.md
+gcloud storage cp contracts.zip gs://$(terraform output -raw inbox_bucket)/
+```
 
-# Upload the sample contract bundle to start a job
-gcloud storage cp samples/contract_review/cymbal-robotics-contracts.zip gs://$INBOX/
+**2. Watch the progress.** Open the dashboard link in your browser.
 
-# Open the Cloud Monitoring dashboard and Firestore console links
+```bash
 terraform output dashboard_url
-terraform output firestore_url
 ```
 
-Once the job finishes (typically a few minutes with `min_instances = 1`, or about 20 minutes with the default `min_instances = 0`, mostly spent waiting for each agent to scale up from zero; see [TESTING.md](TESTING.md#what-happens-and-when)), inspect the assembled risk report:
+The first report takes **about 20 minutes**. Most of that is waiting for each agent to start from zero, about 5 minutes per agent. To make it faster, see [Configure](#configure).
+
+**3. Read the report.**
 
 ```bash
-gcloud storage ls gs://$OUTBOX/
-gcloud storage cat "gs://$OUTBOX/cymbal-robotics-contracts-*-risk-report.md"
+gcloud storage cat "gs://$(terraform output -raw outbox_bucket)/*-risk-report.md"
 ```
 
-### Run local unit tests
+Expect about five of the six contracts to be marked **NEEDS LAWYER REVIEW**. Results vary slightly between runs, because AI models produce them.
 
-```bash
-python3 -m unittest discover -s app/tests
-```
+To test scaling, failures, and security screening, see [TESTING.md](TESTING.md).
 
-## Components deployed
+## Configure
 
-| Component | Google Cloud product | Purpose |
+Add settings to `terraform.tfvars`, and run `terraform apply` again. These are the most useful ones. For all of them, see [terraform.tfvars.example](terraform.tfvars.example).
+
+| Setting | Default | What it does |
 | --- | --- | --- |
-| Storage buckets | Cloud Storage | Inbox (uploads), outbox (final reports), knowledge (playbook), and work (claim-check task inputs) |
-| Messaging | Pub/Sub | `intake`, `tasks`, `review`, and `dlq` topics with pull subscriptions, exponential retry backoff, and dead lettering (`max_delivery_attempts` defaults to 10) |
-| Agent runtimes | Cloud Run worker pools | Three worker pools (`coordinator`, `specialist`, `evaluator`) running the same container image with `SIGTERM` in-flight message nacking (`app/inflight.py`) |
-| Autoscaler | Cloud Run service + Parameter Manager | `agents-crema` polls Pub/Sub subscription backlogs (including the evaluator's dead-letter subscription) and scales each worker pool |
-| State store | Firestore (Native mode) | Single source of truth for jobs, tasks, verdicts, and transactional fan-in counters |
-| AI models and tools | Gemini on Vertex AI, ADK, Cloud Storage MCP | Agent reasoning, structured outputs, and read-only playbook retrieval through the Google-managed Cloud Storage remote MCP server |
-| Content screening (optional) | Model Armor | Screens incoming documents before agent processing (`enable_model_armor = true`) and optionally configures regional inline floor settings (`model_armor_inline_screening = true`) |
-| Observability | Cloud Monitoring, Cloud Logging, Cloud Trace | Structured JSON logs, custom Monitoring dashboard, log-based pipeline metrics, optional alerts, and OpenTelemetry traces |
+| `region` | `us-central1` | Where the resources are created |
+| `model` | `gemini-3.8-flash` | The Gemini model that the agents use |
+| `agents` | Scale from 0 | Size and scaling of each agent |
+| `enable_model_armor` | `false` | Screens uploads for prompt injection and harmful content before an agent reads them |
 
-## Directory layout
+**Get faster results:** keep one instance of each agent running, so that jobs finish in a few minutes. You then pay for those instances all the time. When you change `agents`, also change `crema_config_version`, so that the autoscaler loads the new settings.
 
-| Path | Description |
+```hcl
+agents = {
+  coordinator = { min_instances = 1, max_instances = 2, messages_per_instance = 1, concurrency = 2 }
+  specialist  = { min_instances = 1, max_instances = 10 }
+  evaluator   = { min_instances = 1, max_instances = 5 }
+}
+crema_config_version = "2"
+```
+
+**Use your own agents:** copy `app/usecases/contract_review/`, change the agents and prompts, add your reference documents under `knowledge-base/<name>/`, and set `use_case = "<name>"`. The pipeline and infrastructure stay the same.
+
+## Troubleshooting
+
+To see errors, open the link from `terraform output logs_url`.
+
+| Problem | What to do |
 | --- | --- |
-| `*.tf`, `terraform.tfvars.example` | Terraform configuration for all Google Cloud resources, IAM bindings, and Cloud Build image build |
-| `app/` | Agent worker runtime (`main.py`, `inflight.py`, `pipeline.py`, `state.py`, `adk_runner.py`, `model_armor.py`), use-case agents (`usecases/contract_review/agents/`), and unit tests (`app/tests/`) |
-| `knowledge-base/contract_review/` | Clause-by-clause legal review playbook uploaded to the knowledge bucket by Terraform |
-| `samples/` | Synthetic test contracts (`contract_review/`) and a prompt-injection test file (`prompt-injection-test.md`) |
-| `TESTING.md` | Step-by-step verification guide |
+| Nothing happens after an upload | Wait 10 minutes, because agents start from zero. Then check that the file is a `.zip`, `.md`, or `.txt` file |
+| Agents still don't start after 10 minutes | In the console, open **Cloud Run > Services > agents-crema > Logs**. For a permission error, run `terraform apply` again |
+| Logs show `404` or "model not found" | The model isn't offered in `model_location`. Use `global`, or choose another model |
+| Logs show `429` | You reached a Gemini quota. Calls are retried automatically; lower `max_instances` in `agents` if it continues |
+| A job ends as `blocked` | Model Armor blocked the upload. The job in Firestore lists the filters that matched |
 
-## Cleanup
+## Clean up
 
-Remove all created resources to avoid ongoing charges:
+This deletes everything that the sample created, including uploaded files and reports. Enter `yes` to continue.
 
 ```bash
 terraform destroy
 ```
 
-Enter `yes` when prompted.
+The APIs stay enabled. If you turned on `model_armor_inline_screening`, also turn off enforcement in the console under **Security > Model Armor > Floor settings**, because that setting stays on for the whole project.
 
-> [!IMPORTANT]
-> If you enabled `model_armor_inline_screening = true` with `model_armor_manage_floor_setting = true`, Terraform configures project-level Model Armor floor settings that outlive `terraform destroy`. Disable enforcement separately in **Security > Model Armor > Floor settings** when no longer needed.
+## What's in this folder
 
-## Contributing
+| Path | Contents |
+| --- | --- |
+| `*.tf` | The infrastructure |
+| `app/` | The agent code, with its tests in `app/tests/` |
+| `app/usecases/contract_review/agents/` | The coordinator, specialist, and evaluator agents |
+| `knowledge-base/` | The playbook of risk rules that the agents follow |
+| `samples/` | Test inputs |
 
-See the repository [CONTRIBUTING.md](../CONTRIBUTING.md) and [Code of Conduct](https://opensource.google/conduct/) for contribution guidelines.
+To run the unit tests, which don't need a Google Cloud project:
 
-## License
-
-Apache 2.0. See [LICENSE](../LICENSE) for more information.
+```bash
+python3 -m unittest discover -s app/tests
+```

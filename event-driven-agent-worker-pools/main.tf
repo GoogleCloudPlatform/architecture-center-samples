@@ -43,6 +43,7 @@ locals {
     "artifactregistry.googleapis.com",
     "cloudbuild.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    "compute.googleapis.com", # creates the service account that Cloud Build uses
     "firestore.googleapis.com",
     "iam.googleapis.com",
     "modelarmor.googleapis.com",

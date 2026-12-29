@@ -6,6 +6,9 @@
 *.tfplan
 terraform.tfvars
 
+# Upload bundles created from samples/
+*.zip
+
 # Python
 __pycache__/
 *.py[cod]

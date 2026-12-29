@@ -26,12 +26,21 @@ sys.path.insert(0, str(ROOT / "app"))
 from usecases import contract_review  # noqa: E402  (no Google Cloud imports)
 from usecases.contract_review import logic, playbook  # noqa: E402
 
-SAMPLE_ZIP = ROOT / "samples" / "contract_review" / "cymbal-robotics-contracts.zip"
+CONTRACTS = ROOT / "samples" / "contract_review" / "contracts"
+
+
+def sample_zip() -> bytes:
+    """The six sample contracts as one upload, as in the README."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for path in sorted(CONTRACTS.glob("*.md")):
+            z.write(path, path.name)
+    return buf.getvalue()
 
 
 class UnpackTest(unittest.TestCase):
     def test_sample_zip_has_six_contracts(self):
-        contracts = logic.unpack(SAMPLE_ZIP.read_bytes(), "application/zip", "set.zip")
+        contracts = logic.unpack(sample_zip(), "application/zip", "set.zip")
         self.assertEqual(len(contracts), 6)
         self.assertTrue(all(c["text"] for c in contracts))
 
@@ -60,7 +69,7 @@ class UnpackTest(unittest.TestCase):
         self.assertEqual(out, [{"name": "nda.md", "text": "Some contract"}])
 
     def test_screening_documents_splits_zip(self):
-        docs = contract_review.screening_documents(SAMPLE_ZIP.read_bytes(), "application/zip", "s.zip")
+        docs = contract_review.screening_documents(sample_zip(), "application/zip", "s.zip")
         self.assertEqual(len(docs), 6)
         self.assertTrue(all(m == "text/plain" for _, m in docs))
 
