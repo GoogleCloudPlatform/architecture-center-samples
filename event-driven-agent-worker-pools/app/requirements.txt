@@ -1,0 +1,13 @@
+# Exact versions, so every build installs what was tested. Renovate proposes updates.
+google-adk==2.17.1
+# MCP client, needed for the Cloud Storage remote MCP server (an optional ADK dependency).
+mcp==2.4.1
+google-api-core==2.46.2
+google-auth==2.63.7
+google-genai==3.12.0
+google-cloud-pubsub==2.44.1
+google-cloud-firestore==2.34.3
+google-cloud-storage==3.18.2
+pydantic==2.14.4
+opentelemetry-sdk==1.45.2
+opentelemetry-exporter-gcp-trace==1.15.0

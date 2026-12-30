@@ -1,0 +1,65 @@
+# ===========================================================================
+# Sample settings. Uncomment and edit what you need; anything commented uses the
+# default shown. Run `terraform apply` after changes.
+# ===========================================================================
+
+# --- Project and location --------------------------------------------------
+project_id = "example-project-id"
+region     = "us-central1"   # for every regional resource
+# name_prefix         = "agents"  # prefix for all resource names (2-16 chars)
+# labels              = { app = "agent-worker-pools" }
+# deletion_protection = false  # true protects worker pools, CREMA, Firestore, and buckets with files
+
+# --- Model -----------------------------------------------------------------
+# model                = "gemini-3.8-flash"  # default for all agents
+# model_location       = "global"            # or a region, for data residency
+# max_tasks            = 40                  # fan-out cap per job (cost guardrail)
+
+# --- Use case --------------------------------------------------------------
+# use_case = "contract_review"   # package under app/usecases/ with the agents and prompts
+
+# --- Model Armor (optional) ------------------------------------------------
+# enable_model_armor               = false # screens uploaded documents before any agent reads them (any model_location)
+# model_armor_inline_screening    = false   # also screen every Gemini call; needs a REGIONAL model_location
+#                                           # (not global/us/eu). Gemini 3.8 Flash is global/us/eu only.
+# model_armor_enforcement          = "INSPECT_AND_BLOCK" # or INSPECT_ONLY
+# model_armor_confidence_level     = "MEDIUM_AND_ABOVE"  # LOW_AND_ABOVE, MEDIUM_AND_ABOVE, HIGH
+# model_armor_manage_floor_setting = true                # false if your org manages floor settings
+
+# --- Agents: one worker pool each (instance size, scaling, model) ------------
+# All three keys are required if you set this; omitted fields use defaults
+# (min 0, max 5, 4 messages/instance, concurrency 4, cpu "1", memory "1Gi", model = var.model,
+# model_location = var.model_location). Check the model's locations: Gemini 3.8 Flash is global/us/eu;
+# Gemini 3.1 Pro Preview is "gemini-3.1-pro-preview" on global only.
+# agents = {
+#   coordinator = { min_instances = 0, max_instances = 2,  messages_per_instance = 1, concurrency = 2, cpu = "1", memory = "1Gi" }
+#   specialist  = { min_instances = 0, max_instances = 10, messages_per_instance = 4, concurrency = 4, cpu = "1", memory = "1Gi" }
+#   evaluator   = { min_instances = 0, max_instances = 5,  messages_per_instance = 4, concurrency = 4, cpu = "1", memory = "1Gi", model = "gemini-3.1-pro-preview", model_location = "global" }
+# }
+# max_lease_seconds  = 3600   # max time one agent run keeps a message leased
+
+# Optional Direct VPC egress for the worker pools (for private tools or APIs):
+# vpc_network    = "projects/example-project-id/global/networks/default"
+# vpc_subnetwork = "projects/example-project-id/regions/us-central1/subnetworks/default"
+# vpc_egress     = "PRIVATE_RANGES_ONLY"   # or ALL_TRAFFIC
+
+# --- Autoscaling (CREMA) ---------------------------------------------------
+# enable_crema           = true   # false: pools run min_instances (set >= 1)
+# crema_config_version   = "1"    # bump after changing `agents` so CREMA reloads
+
+# --- Pub/Sub -----------------------------------------------------------------
+# max_delivery_attempts      = 10        # then the message goes to the DLQ (5-100); scale-in redeliveries count too
+
+# --- Storage and retention ---------------------------------------------------
+# inbox_object_prefix   = null         # e.g. "incoming/": only these uploads start a job
+# bucket_retention_days = null         # auto-delete files after N days
+# job_retention_days    = null         # auto-delete jobs and tasks via Firestore TTL after N days
+
+# --- Monitoring and alerts ---------------------------------------------------
+# A Cloud Monitoring dashboard and a log-based metric are always created.
+# enable_tracing              = true   # Cloud Trace: per-task spans with ADK agent, Gemini, and tool spans
+# enable_alerts               = false
+# alert_notification_channels = []     # ["projects/<project>/notificationChannels/<id>"]
+
+# --- Image build -------------------------------------------------------------
+# app_image                   = null         # set to skip the Cloud Build step
