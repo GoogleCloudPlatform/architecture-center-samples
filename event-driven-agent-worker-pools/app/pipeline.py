@@ -122,6 +122,35 @@ def _intake(data: bytes, attrs: dict):
         return None
 
 
+def _plan(job_id: str, content: bytes, mime: str, name: str, source_uri: str, source_name: str):
+    """Screens an upload and returns its task inputs, or None if Model Armor blocked it."""
+    # Screen the untrusted document before any agent reads it. Model Armor's
+    # inline Agent Platform integration doesn't screen documents such as PDFs.
+    # A use case can split an upload into the documents to screen (for example,
+    # each file in a ZIP archive); by default the upload itself is screened.
+    if model_armor.enabled():
+        split = getattr(use_case, "screening_documents", None)
+        documents = split(content, mime, name) if split else [(content, mime)]
+        for doc_bytes, doc_mime in documents:
+            screening = model_armor.screen_document(doc_bytes, doc_mime)
+            if screening["blocked"]:
+                state.create_blocked_job(job_id, use_case.NAME, source_uri, source_name,
+                                         "Model Armor blocked the document", screening["filters"])
+                _event("document blocked by Model Armor", job_id=job_id,
+                       filters=screening["filters"])
+                return None
+
+    try:
+        return use_case.plan(content, mime, name)
+    except Exception as exc:
+        if not model_armor.is_block_error(exc):
+            raise
+        state.create_blocked_job(job_id, use_case.NAME, source_uri, source_name,
+                                 "Model Armor blocked the planning call", [])
+        _event("planning blocked by Model Armor", job_id=job_id)
+        return None
+
+
 def coordinator(data: bytes, attrs: dict) -> None:
     """Plans a job from one upload and publishes one message per task.
 
@@ -145,46 +174,33 @@ def coordinator(data: bytes, attrs: dict) -> None:
     job_id = common.job_id(bucket, name, generation)
     source_uri, source_name = f"gs://{bucket}/{name}", pathlib.Path(name).name
     job = state.get_job(job_id)
-    if job is not None and job.get("status") == "blocked":
+    if job is not None and job.get("status") in ("blocked", "failed"):
         return
     if job is None:
         content = gcs.bucket(bucket).blob(name, generation=int(generation)).download_as_bytes()
 
-        # Screen the untrusted document before any agent reads it. Model Armor's
-        # inline Agent Platform integration doesn't screen documents such as PDFs.
-        # A use case can split an upload into the documents to screen (for example,
-        # each file in a ZIP archive); by default the upload itself is screened.
-        if model_armor.enabled():
-            split = getattr(use_case, "screening_documents", None)
-            documents = split(content, mime, name) if split else [(content, mime)]
-            for doc_bytes, doc_mime in documents:
-                screening = model_armor.screen_document(doc_bytes, doc_mime)
-                if screening["blocked"]:
-                    state.create_blocked_job(job_id, use_case.NAME, source_uri, source_name,
-                                             "Model Armor blocked the document", screening["filters"])
-                    _event("document blocked by Model Armor", job_id=job_id,
-                           filters=screening["filters"])
-                    return
-
         try:
-            inputs = use_case.plan(content, mime, name)
-        except Exception as exc:
-            if not model_armor.is_block_error(exc):
-                raise
-            state.create_blocked_job(job_id, use_case.NAME, source_uri, source_name,
-                                     "Model Armor blocked the planning call", [])
-            _event("planning blocked by Model Armor", job_id=job_id)
+            inputs = _plan(job_id, content, mime, name, source_uri, source_name)
+        except common.RejectedUploadError as exc:
+            # Retrying can't fix the upload, so close the job now.
+            state.create_failed_job(job_id, use_case.NAME, source_uri, source_name, str(exc))
+            log.error("upload rejected", extra={"json_fields": {
+                "job_id": job_id, "object": name, "reason": str(exc)}})
+            return
+        if inputs is None:
             return
         if not inputs:
             raise ValueError(f"no tasks planned for gs://{bucket}/{name}")
-        if len(inputs) > MAX_TASKS:
-            # Fan-out cap (a cost guardrail). Log it loudly: the extra units of
-            # work, such as contracts beyond the cap, aren't reviewed.
+        omitted = max(0, len(inputs) - MAX_TASKS)
+        if omitted:
+            # Fan-out cap (a cost guardrail). The extra units of work, such as contracts
+            # beyond the cap, aren't reviewed, so log it and let the output report it.
             log.warning("plan exceeds max tasks; extra tasks dropped", extra={"json_fields": {
                 "job_id": job_id, "planned": len(inputs), "max_tasks": MAX_TASKS}})
             inputs = inputs[:MAX_TASKS]
         tasks = _store_inputs(job_id, inputs)
-        created = state.create_job(job_id, use_case.NAME, source_uri, source_name, tasks)
+        created = state.create_job(job_id, use_case.NAME, source_uri, source_name, tasks,
+                                   omitted=omitted)
         _event("job created" if created else "job already existed", job_id=job_id,
                use_case=use_case.NAME, tasks=len(tasks))
 

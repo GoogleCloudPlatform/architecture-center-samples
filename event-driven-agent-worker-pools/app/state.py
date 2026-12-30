@@ -66,11 +66,13 @@ def list_tasks(job_id: str) -> list:
     return [{"id": s.id, **s.to_dict()} for s in job_ref(job_id).collection("tasks").stream()]
 
 
-def create_job(job_id: str, use_case: str, source_uri: str, source_name: str, tasks: list) -> bool:
+def create_job(job_id: str, use_case: str, source_uri: str, source_name: str, tasks: list,
+               omitted: int = 0) -> bool:
     """Creates the job and its tasks atomically. Returns False if the job already exists.
 
     Each task is {"id", "input_uri", "label"}: the input itself is in the work bucket (see
-    pipeline._store_inputs), so the batch stays far below Firestore's limits.
+    pipeline._store_inputs), so the batch stays far below Firestore's limits. omitted is
+    the number of planned tasks beyond the task limit, so the output can report them.
     """
     batch = db.batch()
     batch.create(job_ref(job_id), {
@@ -79,6 +81,7 @@ def create_job(job_id: str, use_case: str, source_uri: str, source_name: str, ta
         "source_name": source_name,
         "status": "in_progress",
         "total": len(tasks),
+        "omitted": omitted,
         "completed": 0,
         "flagged": 0,
         "created_at": firestore.SERVER_TIMESTAMP,
@@ -127,7 +130,7 @@ def create_blocked_job(job_id: str, use_case: str, source_uri: str, source_name:
 
 def create_failed_job(job_id: str, use_case: str, source_uri: str, source_name: str,
                       reason: str) -> bool:
-    """Records a job that couldn't be planned (its intake message was dead-lettered)."""
+    """Records a job that couldn't be planned (rejected upload or dead-lettered message)."""
     return _create_closed_job(job_id, use_case, source_uri, source_name, "failed",
                               {"failed_reason": reason})
 

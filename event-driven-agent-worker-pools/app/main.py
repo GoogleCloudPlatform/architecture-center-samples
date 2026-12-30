@@ -142,6 +142,10 @@ def wait_for_streams(futures: list, stop) -> bool:
 
     Waits on all the streams at once: the evaluator has two, and waiting on them
     in order would hide a failure of the second one while the first one runs.
+
+    exception() is safe on a cancelled stream: unlike a standard future, a Pub/Sub
+    streaming pull future returns None instead of raising CancelledError. Don't skip
+    cancelled streams here: stop() cancels every stream, including the failed one.
     """
     concurrent.futures.wait(futures, return_when=concurrent.futures.FIRST_COMPLETED)
     if any(f.done() and f.exception() is not None for f in futures):

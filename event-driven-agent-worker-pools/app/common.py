@@ -19,6 +19,10 @@ import json
 from typing import NamedTuple, Optional
 
 
+class RejectedUploadError(ValueError):
+    """An upload that can't be processed, however often it's retried."""
+
+
 class Intake(NamedTuple):
     """The object that one job reads, pinned to a generation."""
     bucket: str

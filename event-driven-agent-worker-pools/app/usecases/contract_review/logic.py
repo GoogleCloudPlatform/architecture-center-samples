@@ -19,7 +19,12 @@ import pathlib
 import re
 import zipfile
 
+import common
+
 CONTRACT_SUFFIXES = (".md", ".txt")
+# Limit on the expanded contracts in one ZIP file. A small ZIP file can expand to
+# gigabytes, which would exhaust the coordinator's memory.
+MAX_UNZIPPED_BYTES = 10 * 1024 * 1024
 RISK_ORDER = {"high": 0, "medium": 1, "low": 2, "none": 3}
 WS_RE = re.compile(r"\s+")
 # Typographic quotes to their plain equivalents, so quotes match whatever style
@@ -35,22 +40,38 @@ def unpack(content: bytes, mime: str, name: str) -> list:
 
     A ZIP file is a set of contracts (for example, everything the legal team
     received for one acquisition). A single .md or .txt file is one contract.
+    Raises RejectedUploadError if a ZIP file is damaged or its contracts are too large in total.
     """
     if mime == "application/zip":
-        contracts = []
-        with zipfile.ZipFile(io.BytesIO(content)) as archive:
-            for info in sorted(archive.infolist(), key=lambda i: i.filename):
-                path = pathlib.PurePosixPath(info.filename)
-                hidden = any(part.startswith(".") for part in path.parts)
-                if info.is_dir() or hidden or "__MACOSX" in path.parts:
-                    continue
-                if path.suffix.lower() in CONTRACT_SUFFIXES:
-                    text = archive.read(info).decode("utf-8", errors="replace").strip()
-                    if text:
-                        contracts.append({"name": path.name, "text": text})
-        return contracts
+        try:
+            return _unzip(content, name)
+        except zipfile.BadZipFile as exc:
+            raise common.RejectedUploadError(f"{name} isn't a valid ZIP file: {exc}") from exc
     text = content.decode("utf-8", errors="replace").strip()
     return [{"name": pathlib.PurePosixPath(name).name, "text": text}] if text else []
+
+
+def _unzip(content: bytes, name: str) -> list:
+    contracts, total = [], 0
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        for info in sorted(archive.infolist(), key=lambda i: i.filename):
+            path = pathlib.PurePosixPath(info.filename)
+            hidden = any(part.startswith(".") for part in path.parts)
+            if info.is_dir() or hidden or "__MACOSX" in path.parts:
+                continue
+            if path.suffix.lower() in CONTRACT_SUFFIXES:
+                total += info.file_size
+                if total > MAX_UNZIPPED_BYTES:
+                    raise common.RejectedUploadError(
+                        f"The contracts in {name} expand to more than "
+                        f"{MAX_UNZIPPED_BYTES // 2**20} MB. Split them into smaller uploads.")
+                # Read at most file_size bytes. The size in a ZIP file can be forged, and
+                # archive.read() expands the whole file before it notices.
+                with archive.open(info) as f:
+                    text = f.read(info.file_size).decode("utf-8", errors="replace").strip()
+                if text:
+                    contracts.append({"name": path.name, "text": text})
+    return contracts
 
 
 def _normalize(text: str) -> str:
@@ -111,9 +132,17 @@ def render_report(job: dict, tasks: list) -> str:
         details.append("")
 
     flagged = sum(1 for t in tasks if t.get("verdict") != "approved")
+    omitted = job.get("omitted", 0)
+    warning = [
+        f"> **Warning:** {omitted} of {len(tasks) + omitted} contracts weren't reviewed, because "
+        f"the upload exceeds the limit of {len(tasks)} contracts for each job. Upload the "
+        "remaining contracts separately.",
+        "",
+    ] if omitted else []
     header = [
         f"# Contract risk report: {job.get('source_name', job.get('id', ''))}",
         "",
+        *warning,
         f"- Job ID: `{job.get('id', '')}`",
         f"- Contracts reviewed: {len(tasks)}",
         f"- Findings: {counts['high']} high, {counts['medium']} medium, {counts['low']} low",

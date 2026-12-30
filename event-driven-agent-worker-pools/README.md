@@ -134,6 +134,8 @@ To see errors, open the link from `terraform output logs_url`.
 | Agents still don't start after 10 minutes | In the console, open **Cloud Run > Services > agents-crema > Logs**. For a permission error, run `terraform apply` again |
 | Logs show `404` or "model not found" | The model isn't offered in `model_location`. Use `global`, or choose another model |
 | Logs show `429` | You reached a Gemini quota. Calls are retried automatically; lower `max_instances` in `agents` if it continues |
+| The report warns that some contracts weren't reviewed | The upload has more contracts than `max_tasks` (40 by default). Upload the rest separately, or raise the limit |
+| Logs show `upload rejected` | The ZIP file is damaged, or its contracts expand to more than 10 MB. The log entry gives the reason |
 | A job ends as `blocked` | Model Armor blocked the upload. The job in Firestore lists the filters that matched |
 
 ## Clean up

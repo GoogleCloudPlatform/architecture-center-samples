@@ -98,6 +98,37 @@ class StreamTest(unittest.TestCase):
             stop.assert_called_once()
             self.assertIn("subscription stream failed", logs.output[0])
 
+    def test_failed_stream_is_reported_after_it_is_cancelled(self):
+        # stop() cancels every stream. Like the Pub/Sub client's futures, a cancelled
+        # stream returns its exception (or None) instead of raising CancelledError.
+        class PullFuture(concurrent.futures.Future):
+            was_cancelled = False
+
+            def cancel(self):
+                self.was_cancelled = True
+                if not self.done():
+                    self.set_result(True)
+                return True
+
+            def cancelled(self):
+                return self.was_cancelled
+
+        main = load_main()
+        for error in (None, RuntimeError("stream lost")):
+            streams = [PullFuture(), PullFuture()]
+
+            def stop(streams=streams):
+                for f in streams:
+                    f.cancel()
+
+            if error:
+                streams[0].set_exception(error)
+                with self.assertLogs("worker", level="ERROR"):
+                    self.assertTrue(main.wait_for_streams(streams, stop))
+            else:
+                stop()
+                self.assertFalse(main.wait_for_streams(streams, stop))
+
     def test_normal_shutdown_is_not_a_failure(self):
         failed, stop = self.run_streams(lambda s: [f.set_result(True) for f in s])
         self.assertFalse(failed)
